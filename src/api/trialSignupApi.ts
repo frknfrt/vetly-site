@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 
-/** 7 günlük ücretsiz deneme kaydı — backend: /api/v1/public/signup/trial/* */
+/** 14 günlük ücretsiz deneme kaydı — backend: /api/v1/public/signup/trial/* */
 export interface TrialSignupPayload {
   fullName: string;
   phone: string;

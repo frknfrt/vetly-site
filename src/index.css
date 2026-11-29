@@ -607,7 +607,7 @@ footer.legal-footer { background: var(--color-paper); border-top: 1px solid var(
   a { color: #000000; text-decoration: underline; }
   .wrap { max-width: 100%; }
 }
-/* ---- /deneme: 7 gunluk ucretsiz deneme kaydi ---- */
+/* ---- /deneme: 14 gunluk ucretsiz deneme kaydi ---- */
 .trial-signup { padding: 0 24px 88px; }
 .trial-form {
   max-width: 720px; display: flex; flex-direction: column; gap: 16px;

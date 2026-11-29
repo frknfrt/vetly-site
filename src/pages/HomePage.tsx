@@ -10,6 +10,8 @@ import { HowItWorks } from '../components/HowItWorks';
 import { Pricing } from '../components/Pricing';
 import { Faq } from '../components/Faq';
 import { ContactCta } from '../components/ContactCta';
+import { TrialCta } from '../components/TrialCta';
+import { SIGNUP_CHECKOUT_ENABLED } from '../config/paymentFlows';
 import { Footer } from '../components/Footer';
 import { WhatsAppFloat } from '../components/WhatsAppFloat';
 import { useScrollReveal } from '../hooks/useScrollReveal';
@@ -66,7 +68,7 @@ export function HomePage() {
                 <HowItWorks />
                 <Pricing onSelectPlan={setSelectedPlan} />
                 <Faq />
-                <ContactCta selectedPlan={selectedPlan} />
+                {SIGNUP_CHECKOUT_ENABLED ? <ContactCta selectedPlan={selectedPlan} /> : <TrialCta />}
                 <Footer />
                 <WhatsAppFloat />
             </div>
