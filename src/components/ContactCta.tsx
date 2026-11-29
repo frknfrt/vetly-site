@@ -1,19 +1,21 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
-import { signupApi, type SignupPlan } from '../api/signupApi';
+import { signupApi, type BillingPeriod, type SignupPlan } from '../api/signupApi';
 
 type FormStatus = 'idle' | 'submitting';
 
 interface ContactCtaProps {
   selectedPlan: SignupPlan | null;
+  billingPeriod: BillingPeriod;
 }
 
 // REVIZE (2026-11-01, canli QA bulgusu): daha once sadece plan KODU
 // geliyordu -- "Hemen Basla"ya basinca odeme butonu sessizce aktif
 // oluyordu ama formda hangi plani secip odeyecegini gosteren hicbir sey
 // yoktu. Artik tam plan nesnesi alinip acikca gosteriliyor.
-export function ContactCta({ selectedPlan }: ContactCtaProps) {
+export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
   const selectedPlanCode = selectedPlan?.code ?? null;
+  const selectedPrice = billingPeriod === 'ANNUAL' ? selectedPlan?.annualPrice : selectedPlan?.monthlyPrice;
   const [status, setStatus] = useState<FormStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [showCoupon, setShowCoupon] = useState(false);
@@ -25,6 +27,11 @@ export function ContactCta({ selectedPlan }: ContactCtaProps) {
 
     if (!planCode) {
       setError('Lütfen yukarıdaki fiyatlandırma bölümünden bir plan seçin.');
+      return;
+    }
+
+    if (selectedPrice == null) {
+      setError('Bu paket için seçtiğiniz ödeme dönemi kullanılamıyor.');
       return;
     }
 
@@ -40,6 +47,8 @@ export function ContactCta({ selectedPlan }: ContactCtaProps) {
         adminEmail: String(formData.get('adminEmail') || ''),
         phone: phone === '' ? undefined : phone,
         planCode,
+        billingPeriod,
+        planVersionId: selectedPlan?.planVersionId,
         couponCode: couponCode === '' ? undefined : couponCode,
       });
       window.location.href = session.checkoutFormUrl;
@@ -80,13 +89,15 @@ export function ContactCta({ selectedPlan }: ContactCtaProps) {
 
               {selectedPlan ? (
                   <p className="form-status success">
-                    Seçili plan: <strong>{selectedPlan.name}</strong> — {selectedPlan.monthlyPrice.toLocaleString('tr-TR')}₺ / ay
+                    Seçili plan: <strong>{selectedPlan.name}</strong> — {selectedPrice == null
+                      ? 'Bu paket için yıllık ödeme sunulmuyor. Aylık ödeme veya başka bir paket seçin.'
+                      : selectedPrice.toLocaleString('tr-TR') + '₺ / ' + (billingPeriod === 'ANNUAL' ? 'yıl (12 ay, tek ödeme)' : 'ay') + ' · KDV dahil'}
                   </p>
               ) : (
                   <p className="form-status">Devam etmek için yukarıdan bir plan seçin.</p>
               )}
 
-              <button type="submit" className="btn btn-primary btn-block" disabled={status === 'submitting' || !selectedPlanCode}>
+              <button type="submit" className="btn btn-primary btn-block" disabled={status === 'submitting' || !selectedPlanCode || selectedPrice == null}>
                 {status === 'submitting' ? 'Yönlendiriliyor...' : 'Ödemeye Geç'}
               </button>
 

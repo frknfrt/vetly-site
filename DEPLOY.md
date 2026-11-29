@@ -42,3 +42,11 @@ ifadesini yetkili kişi belirlemeli:
 - Doğrulama SMS'i, karşılama ve deneme hatırlatma SMS/e-postalarının gönderimi (hizmet mesajı / ticari ileti ayrımı).
 - Formdaki tek onay kutusu hem Kullanım Şartları'nı hem KVKK Aydınlatma Metni'ni "kabul" ettiriyor; aydınlatma ile
   rızanın ayrılması gerekip gerekmediği değerlendirilmeli.
+
+## Ücretli satın alma (ayrı onay)
+
+Ücretli form yalnız `VITE_SIGNUP_CHECKOUT_ENABLED=true` ile derlenince görünür. Açmadan önce uygulama tarafındaki
+adımlar tamamlanmalıdır (iyzico canlı anahtarları, geri dönüş adresi, sunucudaki ödeme engelinin kaldırılması,
+KDV dahil yayımlanmış paket sürümleri, mesafeli satış ve iade metinleri).
+
+Dönüş adresleri: `/?kayit=basarili`, `/?kayit=beklemede`, `/?kayit=hata`.

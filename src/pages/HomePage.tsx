@@ -16,7 +16,7 @@ import { Footer } from '../components/Footer';
 import { WhatsAppFloat } from '../components/WhatsAppFloat';
 import { useScrollReveal } from '../hooks/useScrollReveal';
 import { usePageMeta } from '../hooks/usePageMeta';
-import type { SignupPlan } from '../api/signupApi';
+import type { BillingPeriod, SignupPlan } from '../api/signupApi';
 
 export function HomePage() {
     // REVIZE (2026-11-01, canli QA bulgusu): sadece plan KODU tutuluyordu --
@@ -24,7 +24,8 @@ export function HomePage() {
     // fiyat yoktu, odeme butonu sessizce aktif oluyordu. Artik tum plan nesnesi
     // tutuluyor ki ContactCta secili plani acikca gosterebilsin.
     const [selectedPlan, setSelectedPlan] = useState<SignupPlan | null>(null);
-    const [signupResult, setSignupResult] = useState<'basarili' | 'hata' | null>(null);
+    const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>('MONTHLY');
+    const [signupResult, setSignupResult] = useState<'basarili' | 'beklemede' | 'hata' | null>(null);
 
     useScrollReveal();
     usePageMeta({
@@ -36,7 +37,7 @@ export function HomePage() {
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const kayit = params.get('kayit');
-        if (kayit === 'basarili' || kayit === 'hata') {
+        if (kayit === 'basarili' || kayit === 'beklemede' || kayit === 'hata') {
             setSignupResult(kayit);
             params.delete('kayit');
             const newSearch = params.toString();
@@ -51,12 +52,21 @@ export function HomePage() {
                 <Header />
                 {signupResult === 'basarili' && (
                     <div className="signup-result-banner signup-result-success">
-                        Ödemeniz alındı! E-postanızı kontrol edin, hesabınızı etkinleştirme linki gönderdik.
+                        Ödemeniz doğrulandı ve üyeliğiniz başladı. Panele girmek için e-postanıza gönderdiğimiz
+                        bağlantıyla hesabınızı etkinleştirin (gereksiz klasörünü de kontrol edin).
+                    </div>
+                )}
+                {signupResult === 'beklemede' && (
+                    <div className="signup-result-banner signup-result-pending" role="status">
+                        Ödemeniz doğrulanıyor. Lütfen tekrar ödeme yapmayın: onaylandığında hesap etkinleştirme
+                        bağlantısı e-postanıza gelir. Bir saat içinde gelmezse{' '}
+                        <a href="mailto:info@vetly.com.tr">info@vetly.com.tr</a> adresine yazın.
                     </div>
                 )}
                 {signupResult === 'hata' && (
                     <div className="signup-result-banner signup-result-error">
-                        Ödeme tamamlanamadı, lütfen tekrar deneyin ya da bizimle iletişime geçin.
+                        Ödeme tamamlanamadı, üyelik başlatılmadı. Tekrar deneyebilirsiniz; kartınızdan çekim
+                        yapıldıysa yeniden denemeden önce bizimle iletişime geçin.
                     </div>
                 )}
                 <Hero />
@@ -66,9 +76,11 @@ export function HomePage() {
                 <TarbilDeepDive />
                 <AiDeepDive />
                 <HowItWorks />
-                <Pricing onSelectPlan={setSelectedPlan} />
+                <Pricing onSelectPlan={setSelectedPlan} billingPeriod={billingPeriod} onBillingPeriodChange={setBillingPeriod} />
                 <Faq />
-                {SIGNUP_CHECKOUT_ENABLED ? <ContactCta selectedPlan={selectedPlan} /> : <TrialCta />}
+                {SIGNUP_CHECKOUT_ENABLED
+                    ? <ContactCta selectedPlan={selectedPlan} billingPeriod={billingPeriod} />
+                    : <TrialCta />}
                 <Footer />
                 <WhatsAppFloat />
             </div>

@@ -10,6 +10,10 @@ export function Faq() {
           </div>
           <div className="faq-list">
             <details className="faq-item reveal">
+              <summary className="faq-question">Aylık ve yıllık ödeme nasıl çalışır?<span className="plus">+</span></summary>
+              <div className="faq-answer">Fiyatlandırma bölümünden ödeme döneminizi seçebilirsiniz. Aylık ödeme 1 aylık, yıllık ödeme 12 aylık üyeliği kapsar. Yıllık toplam tutar iyzico üzerinden tek seferde alınır. Yıllık ödeme, yıllık fiyatı belirtilen paketlerde sunulur.</div>
+            </details>
+            <details className="faq-item reveal">
               <summary className="faq-question">Verilerim ne kadar güvende?<span className="plus">+</span></summary>
               <div className="faq-answer">Verileriniz şifrelenerek saklanır ve iletilir; sunucularımız Türkiye'de barındırılır. Yetkisiz erişime karşı makul teknik önlemler alıyoruz.</div>
             </details>
@@ -19,11 +23,7 @@ export function Faq() {
             </details>
             <details className="faq-item reveal">
               <summary className="faq-question">Kaç şube ve kullanıcı dahil?<span className="plus">+</span></summary>
-              <div className="faq-answer">Bu, seçtiğiniz pakete göre değişir: Başlangıç paketi tek şube, Profesyonel paketi ise 3 şubeye kadar destekler. Daha büyük klinik zincirleri için bizimle <a href="#iletisim">iletişime</a> geçebilirsiniz.</div>
-            </details>
-            <details className="faq-item reveal">
-              <summary className="faq-question">Yıllık ödemede nasıl indirim alıyorum?<span className="plus">+</span></summary>
-              <div className="faq-answer">Aylık yerine yıllık ödemeyi tercih ettiğinizde 12 ay yerine 10 aylık ücret ödersiniz — yani 2 ay ücretsiz kullanmış olursunuz. Paket değişikliği istediğinizde ekibimizle iletişime geçmeniz yeterli.</div>
+              <div className="faq-answer">Bu, seçtiğiniz pakete göre değişir: Başlangıç paketi tek şube, Profesyonel paketi ise 3 şubeye kadar destekler. Daha büyük klinik zincirleri için bizimle <a href="mailto:info@vetly.com.tr?subject=Vetly%20klinik%20zinciri%20teklif%20talebi">iletişime</a> geçebilirsiniz.</div>
             </details>
             <details className="faq-item reveal">
               <summary className="faq-question">Vetly'yi kullanmak için özel bir kurulum gerekiyor mu?<span className="plus">+</span></summary>
