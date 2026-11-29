@@ -1,14 +1,22 @@
-# ÖRNEK — olduğu gibi canlıya kopyalamayın. Sunucudaki mevcut .htaccess önce yedeklenmeli ve bu kurallar
-# onunla birleştirilmeli (canlı sitenin yayın yöntemi bu depoda tanımlı değil, bkz. DEPLOY.md).
+# Isolated staging example. Merge with the confirmed rules on the actual host.
+# Assumes Apache sees HTTPS directly and mod_rewrite is permitted.
 RewriteEngine On
 
-# 1) Her isteği tek asıl adrese yönlendir: https://www.vetly.com.tr
-RewriteCond %{HTTPS} !=on [OR]
-RewriteCond %{HTTP_HOST} ^vetly\.com\.tr$ [NC]
-RewriteRule ^ https://www.vetly.com.tr%{REQUEST_URI} [R=301,L]
+# Leave the host's certificate-validation path alone.
+RewriteRule "^\.well-known/acme-challenge/[A-Za-z0-9_-]+$" "-" [END]
 
-# 2) Dosyası olmayan bilinen uygulama sayfaları index.html'den açılır (diğer adresler 404 kalır).
-#    Sayfa için sunucuda hazır bir HTML dosyası varsa o kullanılır.
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(deneme|gizlilik-politikasi|kullanim-sartlari)/?$ /index.html [L]
+RewriteCond "%{HTTP_HOST}" "^(www\.)?vetly\.com\.tr(:80|:443)?$" [NC]
+RewriteCond "%{HTTPS}" "!=on" [OR]
+RewriteCond "%{HTTP_HOST}" "!^www\.vetly\.com\.tr$" [NC]
+RewriteRule "^" "https://www.vetly.com.tr%{REQUEST_URI}" [R=301,END]
+
+# Preserve existing files and directories, then prefer flat prerendered pages.
+RewriteCond "%{REQUEST_FILENAME}" "!-f"
+RewriteCond "%{REQUEST_FILENAME}" "!-d"
+RewriteCond "%{DOCUMENT_ROOT}/$1.html" "-f"
+RewriteRule "^(deneme|gizlilik-politikasi|kullanim-sartlari)/?$" "$1.html" [END]
+
+# Private preview only until the public TRIAL release is approved.
+RewriteCond "%{REQUEST_FILENAME}" "!-f"
+RewriteCond "%{REQUEST_FILENAME}" "!-d"
+RewriteRule "^deneme/?$" "index.html" [END]
