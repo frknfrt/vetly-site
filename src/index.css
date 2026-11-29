@@ -555,6 +555,7 @@ footer.legal-footer { background: var(--color-paper); border-top: 1px solid var(
   background: var(--color-gold-100);
   color: var(--color-gold-600);
 }
+.signup-result-pending { background: #fff4d6; color: #6b4e00; }
 
 /* fiyatlandırma - yüklenme (skeleton) durumu */
 .price-skeleton { pointer-events: none; }

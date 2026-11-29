@@ -1,8 +1,12 @@
 import { apiClient } from './client';
 
+export type BillingPeriod = 'MONTHLY' | 'ANNUAL';
+
 export interface SignupPlan {
   id: string;
   code: string;
+  /** Satılan yayımlanmış sürüm; ödemeye bununla geçilir. */
+  planVersionId: string;
   name: string;
   monthlyPrice: number;
   annualPrice: number | null;
@@ -29,6 +33,8 @@ export interface SignupCheckoutPayload {
   adminEmail: string;
   phone?: string;
   planCode: string;
+  billingPeriod: BillingPeriod;
+  planVersionId?: string;
   couponCode?: string;
 }
 
