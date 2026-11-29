@@ -34,8 +34,8 @@ function messageFor(err: unknown): string {
 
 export function TrialSignupPage() {
   usePageMeta({
-    title: '7 Gün Ücretsiz Deneyin | Vetly',
-    description: 'Vetly veteriner klinik yönetim yazılımını 7 gün ücretsiz deneyin. Kredi kartı gerekmez; formu doldurun, telefonunuzu doğrulayın, hemen başlayın.',
+    title: '14 Gün Ücretsiz Deneyin | Vetly',
+    description: 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; formu doldurun, telefonunuzu doğrulayın, hemen başlayın.',
     path: '/deneme',
   });
 
@@ -134,13 +134,14 @@ export function TrialSignupPage() {
         <LegalHeader />
 
         <section className="legal-hero wrap" id="main-content">
-          <span className="eyebrow">7 Gün Ücretsiz</span>
+          <span className="eyebrow">14 Gün Ücretsiz</span>
           <h1>Vetly'yi kendi kliniğinizde deneyin</h1>
           <p className="updated">Kredi kartı gerekmez. Deneme boyunca tüm modüller açıktır.</p>
         </section>
 
         <section className="trial-signup wrap">
-          {step === 'form' ? (
+          {/* Form kod adımında da DOM'da kalır: "Bilgileri düzelt" girilen değerleri korur. */}
+          <div hidden={step !== 'form'}>
             <form className="trial-form" onSubmit={handleStart} noValidate={false}>
               <div className="trial-row">
                 <label className="trial-field">
@@ -149,7 +150,7 @@ export function TrialSignupPage() {
                 </label>
                 <label className="trial-field">
                   <span>Cep Telefonu</span>
-                  <input type="tel" name="phone" autoComplete="tel" placeholder="05XX XXX XX XX" required maxLength={30} defaultValue={phone} />
+                  <input type="tel" name="phone" autoComplete="tel" placeholder="05XX XXX XX XX" required maxLength={30} />
                 </label>
               </div>
               <div className="trial-row">
@@ -207,7 +208,8 @@ export function TrialSignupPage() {
                 <a href="https://uygulama.vetly.com.tr/login">Giriş yapın</a>
               </p>
             </form>
-          ) : (
+          </div>
+          {step === 'code' && (
             <form className="trial-form trial-form-narrow" onSubmit={handleVerify}>
               <h2>Telefonunuzu doğrulayın</h2>
               <p className="trial-lede">

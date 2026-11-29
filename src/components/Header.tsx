@@ -27,7 +27,7 @@ export function Header() {
                     </svg>
                     Giriş Yap
                 </a>
-                <Link to="/deneme" className="btn btn-primary btn-sm">7 Gün Ücretsiz Dene</Link>
+                <Link to="/deneme" className="btn btn-primary btn-sm">14 Gün Ücretsiz Dene</Link>
             </div>
         </header>
     );

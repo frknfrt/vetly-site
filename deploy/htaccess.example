@@ -1,0 +1,14 @@
+# ÖRNEK — olduğu gibi canlıya kopyalamayın. Sunucudaki mevcut .htaccess önce yedeklenmeli ve bu kurallar
+# onunla birleştirilmeli (canlı sitenin yayın yöntemi bu depoda tanımlı değil, bkz. DEPLOY.md).
+RewriteEngine On
+
+# 1) Her isteği tek asıl adrese yönlendir: https://www.vetly.com.tr
+RewriteCond %{HTTPS} !=on [OR]
+RewriteCond %{HTTP_HOST} ^vetly\.com\.tr$ [NC]
+RewriteRule ^ https://www.vetly.com.tr%{REQUEST_URI} [R=301,L]
+
+# 2) Dosyası olmayan bilinen uygulama sayfaları index.html'den açılır (diğer adresler 404 kalır).
+#    Sayfa için sunucuda hazır bir HTML dosyası varsa o kullanılır.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(deneme|gizlilik-politikasi|kullanim-sartlari)/?$ /index.html [L]

@@ -21,7 +21,7 @@ export function Hero() {
             <h1>Kliniğinizi yönetmenin <span className="hl">en akıllı</span> yolu</h1>
             <p className="hero-sub">SOAP kaydından TARBİL bildirimine, muayene notundan stok takibine — Vetly ile hepsi tek ekranda.</p>
             <div className="hero-ctas">
-              <Link to="/deneme" className="btn btn-primary">7 Gün Ücretsiz Dene</Link>
+              <Link to="/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</Link>
               <a href="#ozellikler" className="btn btn-ghost">Özellikleri İncele</a>
             </div>
             <p className="hero-note">Kredi kartı gerekmez · Kurulum aynı gün tamamlanır · Uzman destek dahildir</p>
