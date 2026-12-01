@@ -63,6 +63,7 @@ export function TrialSignupPage() {
   const [requestId, setRequestId] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [verificationUncertain, setVerificationUncertain] = useState(false);
   const [resendIn, setResendIn] = useState(0);
 
   const loadDocuments = useCallback((signal?: AbortSignal) => {
@@ -92,6 +93,7 @@ export function TrialSignupPage() {
   }, [resendIn]);
 
   function backToForm() {
+    setVerificationUncertain(false);
     setStep('form');
     setRequestId(null);
     setCode('');
@@ -109,17 +111,31 @@ export function TrialSignupPage() {
     try {
       await perform();
     } catch (failure) {
-      if (failure instanceof ApiError && failure.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
+      if (failure instanceof ApiError && failure.status === 409 && failure.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
         attempt.current = null;
         backToForm();
         setNotice('Kayıt belgeleri güncellendi. Değişen belgeleri inceleyip onayınızı yenileyin.');
         setAvailability('loading');
         await loadDocuments();
-      } else if (failure instanceof ApiError && (failure.errorCode === 'TRIAL_SUBMISSION_CONFLICT'
-        || failure.errorCode === 'TRIAL_SIGNUP_REQUEST_NOT_FOUND')) {
+      } else if (failure instanceof ApiError && (
+        (failure.status === 409 && failure.errorCode === 'TRIAL_SUBMISSION_CONFLICT')
+        || (failure.status === 404 && failure.errorCode === 'TRIAL_SIGNUP_REQUEST_NOT_FOUND')
+      )) {
         attempt.current = null;
         backToForm();
         setError('Önceki istek kullanılamıyor. Bilgilerinizi kontrol edip yeni bir kod isteyin.');
+      } else if (kind === 'verify') {
+        // A committed verification can be retried with the same request ID after a lost response.
+        if (!(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408 || failure.status === 404) {
+          setVerificationUncertain(true);
+          setError('Doğrulama sonucu alınamadı. Aynı kodla tekrar deneyin.');
+        } else {
+          if (failure.status === 422 && (failure.errorCode === 'TRIAL_CODE_INVALID' || failure.errorCode === 'TRIAL_CODE_EXPIRED')
+            || failure.status === 409 && failure.errorCode === 'TRIAL_PHONE_ALREADY_USED') {
+            setVerificationUncertain(false);
+          }
+          setError(messageFor(failure));
+        }
       } else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 503)
         && failure.errorCode !== 'TRIAL_SMS_UNAVAILABLE') {
         // A gateway can report 503 after start commits. Keep the ID through the availability check.
@@ -182,6 +198,7 @@ export function TrialSignupPage() {
     if (!requestId || !/^\d{6}$/.test(code)) return;
     void submit('verify', async () => {
       const result = await trialSignupApi.verify({ requestId, code });
+      setVerificationUncertain(false);
       attempt.current = null;
       setRequestId(null);
       setPhone('');
@@ -192,7 +209,7 @@ export function TrialSignupPage() {
   }
 
   function handleResend() {
-    if (!requestId || resendIn > 0) return;
+    if (!requestId || resendIn > 0 || verificationUncertain) return;
     void submit('resend', async () => {
       const cooldown = await trialSignupApi.resendCode({ requestId });
       setResendIn(cooldown);
@@ -332,6 +349,7 @@ export function TrialSignupPage() {
                   required
                   autoFocus
                   className="trial-code-input"
+                  readOnly={verificationUncertain}
                   value={code}
                   onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ''))}
                 />
@@ -345,10 +363,10 @@ export function TrialSignupPage() {
               </button>
 
               <div className="trial-code-actions">
-                <button type="button" className="trial-link-button" onClick={handleResend} disabled={resendIn > 0 || submitting}>
+                <button type="button" className="trial-link-button" onClick={handleResend} disabled={resendIn > 0 || submitting || verificationUncertain}>
                   {action === 'resend' ? 'Kod gönderiliyor...' : resendIn > 0 ? `Kodu tekrar gönder (${resendIn} sn)` : 'Kodu tekrar gönder'}
                 </button>
-                <button type="button" className="trial-link-button" onClick={backToForm} disabled={submitting}>
+                <button type="button" className="trial-link-button" onClick={backToForm} disabled={submitting || verificationUncertain}>
                   Bilgileri düzelt
                 </button>
               </div>

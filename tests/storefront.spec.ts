@@ -166,8 +166,13 @@ test('legal conflict refreshes affected choices, preserves inputs and restarts o
   await page.getByRole('button', { name: 'Doğrulama Kodu Gönder' }).click();
   await expect(page.getByRole('heading', { name: 'Telefonunuzu doğrulayın' })).toBeVisible();
   fixture.useCatalog(catalog(false, newAgreement));
-  fixture.reply(verify, { status: 409, body: { errorCode: 'LEGAL_DOCUMENTS_CHANGED' } });
+  fixture.reply(verify,
+    { status: 503, body: { errorCode: 'LEGAL_DOCUMENTS_CHANGED' } },
+    { status: 409, body: { errorCode: 'LEGAL_DOCUMENTS_CHANGED' } },
+  );
   await submitOtp(page);
+  await expect(page.getByRole('alert')).toContainText('Doğrulama sonucu alınamadı');
+  await page.getByRole('button', { name: 'Doğrula ve Başvuruyu Gönder' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Kayıt belgeleri güncellendi' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Klinik Adı', exact: true })).toHaveValue('Sentetik Klinik');
   await expect(page.getByRole('checkbox', { name: /Kullanıcı ve Hizmet Sözleşmesi belgesini/ })).not.toBeChecked();
@@ -277,15 +282,65 @@ for (const failure of ['network failure', 'timeout', 'gateway 502', 'malformed s
   });
 }
 
+for (const failure of ['gateway 503', 'gateway 502', 'timeout', 'network failure', 'malformed success'] as const) {
+  test(`verification retries the same OTP after a ${failure}`, async ({ page }) => {
+    if (failure === 'timeout') {
+      await page.addInitScript(() => {
+        const nativeTimeout = AbortSignal.timeout;
+        AbortSignal.timeout = (milliseconds) => nativeTimeout(Math.min(milliseconds, 800));
+      });
+      fixture.reply(verify, { status: 200, body: { status: 'PENDING_APPROVAL' }, delay: 3000 });
+    } else if (failure === 'network failure') {
+      await page.route(apiOrigin + verify, async (route) => {
+        await route.fetch({ maxRetries: 0 });
+        await route.abort('failed');
+      }, { times: 1 });
+    } else if (failure === 'malformed success') {
+      fixture.reply(verify, { status: 200, body: '{invalid JSON' });
+    } else {
+      fixture.reply(verify, { status: failure === 'gateway 503' ? 503 : 502, body: 'Synthetic gateway failure' });
+    }
+
+    await beginTrial(page);
+    await submitOtp(page);
+    await expect(page.getByRole('alert')).toContainText('Doğrulama sonucu alınamadı');
+    const code = page.getByLabel('Doğrulama Kodu', { exact: true });
+    await expect(code).toHaveValue('123456');
+    await expect(code).not.toBeEditable();
+    await expect(page.getByRole('button', { name: 'Bilgileri düzelt' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Kodu tekrar gönder', exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+
+    await page.getByRole('button', { name: 'Doğrula ve Başvuruyu Gönder' }).click();
+    await expect(page.getByRole('heading', { name: 'Başvurunuz incelemede' })).toBeVisible();
+    await expect(page.locator('input[name="password"], input[name="passwordRepeat"], input[name="code"]')).toHaveCount(0);
+    expect(fixture.requests('POST', verify).map(({ body }) => body)).toEqual([
+      { requestId, code: '123456' }, { requestId, code: '123456' },
+    ]);
+    expect(fixture.requests('POST', start)).toHaveLength(1);
+    expect(fixture.requests('POST', resend)).toHaveLength(0);
+    expect(fixture.otpOperations()).toBe(1);
+  });
+}
+
 test('OTP handles invalid, expired and throttled requests before generic unavailable state', async ({ page }) => {
   await beginTrial(page);
   fixture.reply(verify,
+    { status: 503, body: 'Synthetic gateway failure' },
+    { status: 429, body: { errorCode: 'TRIAL_RATE_LIMITED' } },
     { status: 422, body: { errorCode: 'TRIAL_CODE_INVALID', message: 'fixture@example.test' } },
     { status: 422, body: { errorCode: 'TRIAL_CODE_EXPIRED' } },
     { status: 200, body: { status: 'UNAVAILABLE' } },
   );
   await submitOtp(page);
+  await expect(page.getByRole('alert')).toContainText('Doğrulama sonucu alınamadı');
+  const verifyButton = page.getByRole('button', { name: 'Doğrula ve Başvuruyu Gönder' });
+  await verifyButton.click();
+  await expect(page.getByRole('alert')).toContainText('Çok fazla deneme');
+  await expect(page.getByRole('button', { name: 'Bilgileri düzelt' })).toBeDisabled();
+  await verifyButton.click();
   await expect(page.getByRole('alert')).toHaveText('Doğrulama kodu geçersiz. Kodu kontrol edin.');
+  await expect(page.getByLabel('Doğrulama Kodu', { exact: true })).toBeEditable();
   await submitOtp(page);
   await expect(page.getByRole('alert')).toContainText('Kodun süresi doldu');
   fixture.reply(resend, { status: 429, body: { errorCode: 'TRIAL_RATE_LIMITED' } });
@@ -299,7 +354,7 @@ test('OTP handles invalid, expired and throttled requests before generic unavail
   await expect(page.getByRole('heading', { name: 'Bu doğrulama isteği artık kullanılamıyor' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'giriş yapın' })).toHaveAttribute('href', panelOrigin + '/login');
   await expect(page).toHaveURL(siteOrigin + '/deneme');
-  expect(fixture.requests('POST', verify)[2].body).toEqual({ requestId, code: '123456' });
+  expect(fixture.requests('POST', verify)[4].body).toEqual({ requestId, code: '123456' });
 });
 
 test('verified clinic staff can apply without chamber number and wait for approval', async ({ page }) => {
@@ -346,7 +401,7 @@ test('an old verification response cannot redirect to the clinic login', async (
   await beginTrial(page);
   fixture.reply(verify, { status: 200, body: { loginUrl: panelOrigin + '/login?deneme=1' } });
   await submitOtp(page);
-  await expect(page.getByRole('alert')).toContainText('Bağlantınızı kontrol');
+  await expect(page.getByRole('alert')).toContainText('Doğrulama sonucu alınamadı');
   await expect(page).toHaveURL(siteOrigin + '/deneme');
 });
 

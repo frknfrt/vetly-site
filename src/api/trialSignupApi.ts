@@ -55,7 +55,7 @@ export interface TrialSignupPayload {
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const trialPath = '/api/v1/public/signup/trial';
-const startTimeoutMs = 15_000;
+const trialRequestTimeoutMs = 15_000;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -116,14 +116,14 @@ export const trialSignupApi = {
   documents: async (signal?: AbortSignal) =>
     parseTrialDocuments(await apiClient.get<unknown>('/api/v1/public/legal/trial', { cache: 'no-store', signal })),
   start: async (payload: TrialSignupPayload) => {
-    const result = await apiClient.post<unknown>(trialPath + '/start', payload, AbortSignal.timeout(startTimeoutMs));
+    const result = await apiClient.post<unknown>(trialPath + '/start', payload, AbortSignal.timeout(trialRequestTimeoutMs));
     if (!isObject(result) || typeof result.requestId !== 'string' || !uuid.test(result.requestId)) {
       throw new TypeError('Invalid trial request response');
     }
     return { requestId: result.requestId, resendAvailableInSeconds: parseCooldown(result) };
   },
   verify: async (payload: { requestId: string; code: string }) =>
-    parseVerification(await apiClient.post<unknown>(trialPath + '/verify', payload)),
+    parseVerification(await apiClient.post<unknown>(trialPath + '/verify', payload, AbortSignal.timeout(trialRequestTimeoutMs))),
   resendCode: async (payload: { requestId: string }) =>
     parseCooldown(await apiClient.post<unknown>(trialPath + '/resend', payload)),
 };
