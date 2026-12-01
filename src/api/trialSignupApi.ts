@@ -10,6 +10,7 @@ const trialActions = {
 type RequiredDocument = keyof typeof trialActions;
 type DocumentType = RequiredDocument | 'COMMERCIAL_COMMUNICATION_CONSENT';
 export type MarketingChannel = 'EMAIL' | 'SMS' | 'VOICE_CALL';
+export type TrialProfession = 'VETERINARIAN' | 'AUTHORIZED_CLINIC_STAFF';
 
 export interface LegalDocument {
   id: string;
@@ -45,7 +46,8 @@ export interface TrialSignupPayload {
   email: string;
   clinicName: string;
   city: string;
-  chamberRegistrationNo: string;
+  profession: TrialProfession;
+  chamberRegistrationNo?: string;
   password: string;
   submissionId: string;
   legal: TrialSignupLegalEvidence;
@@ -53,7 +55,7 @@ export interface TrialSignupPayload {
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const trialPath = '/api/v1/public/signup/trial';
-const startTimeoutMs = 15_000;
+const trialRequestTimeoutMs = 15_000;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -78,7 +80,7 @@ function isRequirement(value: unknown): value is TrialRequirement {
 }
 
 function parseTrialDocuments(value: unknown): TrialDocuments {
-  if (!isObject(value) || !Array.isArray(value.required) || !value.required.every(isRequirement)) {
+  if (!isObject(value) || value.signupMode !== 'ADMIN_APPROVAL' || !Array.isArray(value.required) || !value.required.every(isRequirement)) {
     throw new TypeError('Invalid trial legal document response');
   }
   const { required, optionalMarketing } = value;
@@ -103,32 +105,25 @@ function parseCooldown(value: unknown): number {
 
 export const PANEL_LOGIN_URL = 'https://uygulama.vetly.com.tr/login';
 
-function parseLogin(value: unknown): string {
-  if (!isObject(value) || typeof value.loginUrl !== 'string') {
-    throw new TypeError('Invalid trial login response');
+function parseVerification(value: unknown): 'PENDING_APPROVAL' | 'UNAVAILABLE' {
+  if (!isObject(value) || (value.status !== 'PENDING_APPROVAL' && value.status !== 'UNAVAILABLE')) {
+    throw new TypeError('Invalid trial verification response');
   }
-  const url = new URL(value.loginUrl);
-  const acceptedOrigin = url.origin === new URL(PANEL_LOGIN_URL).origin
-    || (import.meta.env.DEV && url.origin === 'http://localhost:5173');
-  if (!acceptedOrigin || url.pathname !== '/login' || url.username || url.password || url.hash
-    || (url.search !== '' && url.search !== '?deneme=1')) {
-    throw new TypeError('Unexpected trial login location');
-  }
-  return url.href;
+  return value.status;
 }
 
 export const trialSignupApi = {
   documents: async (signal?: AbortSignal) =>
     parseTrialDocuments(await apiClient.get<unknown>('/api/v1/public/legal/trial', { cache: 'no-store', signal })),
   start: async (payload: TrialSignupPayload) => {
-    const result = await apiClient.post<unknown>(trialPath + '/start', payload, AbortSignal.timeout(startTimeoutMs));
+    const result = await apiClient.post<unknown>(trialPath + '/start', payload, AbortSignal.timeout(trialRequestTimeoutMs));
     if (!isObject(result) || typeof result.requestId !== 'string' || !uuid.test(result.requestId)) {
       throw new TypeError('Invalid trial request response');
     }
     return { requestId: result.requestId, resendAvailableInSeconds: parseCooldown(result) };
   },
   verify: async (payload: { requestId: string; code: string }) =>
-    parseLogin(await apiClient.post<unknown>(trialPath + '/verify', payload)),
+    parseVerification(await apiClient.post<unknown>(trialPath + '/verify', payload, AbortSignal.timeout(trialRequestTimeoutMs))),
   resendCode: async (payload: { requestId: string }) =>
     parseCooldown(await apiClient.post<unknown>(trialPath + '/resend', payload)),
 };

@@ -16,13 +16,17 @@ Storefront base `72dc4e8442363038566ae91a3d3d6d06f80b76c1` on `master`. The back
 
 Jira dependencies for hosting, SMS and approved legal evidence. [VET-8](https://firattfurkann.atlassian.net/browse/VET-8) · [VET-9](https://firattfurkann.atlassian.net/browse/VET-9) · [VET-13](https://firattfurkann.atlassian.net/browse/VET-13)
 
+## VET-20 compatibility
+
+The VET-20 storefront admits applicants only if legal discovery declares `signupMode: ADMIN_APPROVAL`. The applicant declares an eligible profession and may omit the chamber registration number. OTP verification queues the application. The platform administrator verifies the clinic and authority before opening the account and starting the 14-day trial. If a required legal version changes during approval, the applicant submits and verifies a fresh application. Earlier evidence is retained by MyVet. Both release flags stay closed until the coordinated rollout is approved.
+
 ## API contract and recovery
 
 | Request | Storefront behavior |
 |---|---|
 | `GET /api/v1/public/legal/trial` | Anonymous and uncached. Show published Turkish text and versions. Require both contracts and the KVKK notice acknowledgement. Show the DPA and a representative attestation only when required by the catalog. |
 | `POST /api/v1/public/signup/trial/start` | Send the backend's version references and evidence object. Marketing is opt-in per channel. Reuse the submission ID for an unchanged retry after an ambiguous result. |
-| `POST /api/v1/public/signup/trial/resend`, `/verify` | Respect the resend cooldown and backend decisions. A successful verify follows the trusted application login URL. The first-time login can include the welcome marker. |
+| `POST /api/v1/public/signup/trial/resend`, `/verify` | Respect the resend cooldown and backend decisions. A successful verify confirms that review is pending. The applicant stays on the storefront without an account or an authenticated session. |
 | `409 LEGAL_DOCUMENTS_CHANGED` | Fetch the current catalog, keep registration fields, and clear choices for documents whose ID, version, or hash changed. Restart OTP only after the user reviews and resubmits. |
 
 | Combination | Expected outcome | Evidence |
@@ -39,7 +43,7 @@ Jira dependencies for hosting, SMS and approved legal evidence. [VET-8](https://
 3. After the approved Nginx reload, wait for old workers to drain and check the private final-hop listener, loopback application listeners, local TLS and authorized external probes. Every signup alias must reach the closed gate. Verify clinic login, subscription access and readiness before changing the backend. Use the approved backend rollout and rollback procedure. [MyVet ingress runbook](https://github.com/frknfrt/MyVet/blob/3459a54e0597e3d06f1b378cbf6aab57b358a7a0/docs/deployment-automation.md#vet-13c-deneme-kaydı-dağıtım-kapısı)
 4. Use the hosting operator's verified document root, upload method and prerender command. Follow [the hosting runbook](../DEPLOY.md) for the existing tree and hidden-file backup, staging restore, hash comparison, initial 302 verification and transition to 301. Preserve content-bearing HTML, canonical metadata and hashed assets. Browser snapshots from the test suite are evidence only. The hosting operator must reproduce the actual prerender in staging.
 5. Set the backend public origin to `VETLY_SITE_ORIGIN=https://www.vetly.com.tr` in the approved change window. Verify successful anonymous legal GET and start/resend/verify preflights for that exact origin only in restricted staging with the compatible backend and effective test catalog. Verify 403 for a disallowed staging origin. On closed public ingress, verify the final-hop 503 response for the gated routes and aliases, including preflights. The browser omits credentials. Local browser evidence uses a separate loopback API origin and cannot establish the live CORS or ingress topology.
-6. Before a separately approved launch, complete VET-9 SMS and proxy acceptance, VET-13 legal approval and publication, and VET-14 clinical OCR acceptance. Verify the applicable documents and authorized customer flow in staging. Keep paid checkout, marketing and AI credit enforcement disabled. Optional chamber registration needs a coordinated backend change. [Backend change request](CHAMBER-REGISTRATION-BACKEND-REQUEST.md)
+6. Before a separately approved launch, complete VET-9 SMS and proxy acceptance, VET-13 legal approval and publication, and VET-14 clinical OCR acceptance. Verify the applicable documents and authorized customer flow in staging. Keep paid checkout, marketing and AI credit enforcement disabled. Optional chamber registration requires the VET-20 backend and V123 migration.
 7. On release failure, retain the ingress closure and restore the verified storefront tree and rules from the hosting backup. Follow the backend operator runbook for any backend or database rollback and verify the closed gate before and after it. Recheck routing, canonical URLs, assets, gated 503 responses, existing user access and disabled checkout. Verify successful CORS in restricted staging. Signup reopens only after all prerequisites pass and an operator explicitly approves reopening.
 
 ## Local verification

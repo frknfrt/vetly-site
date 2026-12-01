@@ -28,6 +28,7 @@ export const newAgreement = doc('USER_SERVICE_AGREEMENT', 6, 'fixture-2');
 
 export function catalog(withDpa = false, contract = agreement, marketingDocument: ReturnType<typeof doc> | null = marketing) {
   return {
+    signupMode: 'ADMIN_APPROVAL',
     required: [
       { document: contract, action: 'CONTRACT_ACCEPTANCE', representativeRequired: false },
       { document: terms, action: 'CONTRACT_ACCEPTANCE', representativeRequired: false },
@@ -93,7 +94,8 @@ export function createTrialFixture() {
     } else if (path === legalPath && method === 'GET') {
       send(response, { status: 200, body: current });
     } else if (path === trialPath + '/start' && method === 'POST') {
-      if (typeof body.submissionId !== 'string' || !body.legal || body.consentAccepted !== undefined) {
+      if (typeof body.submissionId !== 'string' || !body.legal || body.consentAccepted !== undefined
+        || (body.profession !== 'VETERINARIAN' && body.profession !== 'AUTHORIZED_CLINIC_STAFF')) {
         send(response, { status: 400, body: { errorCode: 'VALIDATION_ERROR' } });
         return;
       }
@@ -106,7 +108,7 @@ export function createTrialFixture() {
     } else if (path === trialPath + '/resend' && method === 'POST') {
       send(response, { status: 200, body: { resendAvailableInSeconds: 1 } });
     } else if (path === trialPath + '/verify' && method === 'POST') {
-      send(response, { status: 200, body: { loginUrl: panelOrigin + '/login?deneme=1' } });
+      send(response, { status: 200, body: { status: 'PENDING_APPROVAL' } });
     } else {
       send(response, { status: 404, body: { errorCode: 'NOT_FOUND' } });
     }

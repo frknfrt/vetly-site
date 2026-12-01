@@ -44,12 +44,12 @@ export function TrialSignupPage() {
   usePageMeta({
     title: TRIAL_SIGNUP_ENABLED ? '14 Gün Ücretsiz Deneyin | Vetly' : 'Deneme Kaydı | Vetly',
     description: TRIAL_SIGNUP_ENABLED
-      ? 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; formu doldurun, telefonunuzu doğrulayın, hemen başlayın.'
+      ? 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; telefonunuzu doğrulayın ve başvurunuzu incelemeye gönderin.'
       : unavailableMessage,
     path: '/deneme',
   });
 
-  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [step, setStep] = useState<'form' | 'code' | 'pending' | 'unavailable'>('form');
   const [action, setAction] = useState<'start' | 'resend' | 'verify' | null>(null);
   const actionLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +63,8 @@ export function TrialSignupPage() {
   const [requestId, setRequestId] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [verificationUncertain, setVerificationUncertain] = useState(false);
+  const verificationAttempt = useRef<Readonly<{ requestId: string; code: string }> | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
   const loadDocuments = useCallback((signal?: AbortSignal) => {
@@ -91,7 +93,13 @@ export function TrialSignupPage() {
     return () => window.clearTimeout(timer);
   }, [resendIn]);
 
+  function clearVerificationAttempt() {
+    verificationAttempt.current = null;
+    setVerificationUncertain(false);
+  }
+
   function backToForm() {
+    clearVerificationAttempt();
     setStep('form');
     setRequestId(null);
     setCode('');
@@ -109,17 +117,32 @@ export function TrialSignupPage() {
     try {
       await perform();
     } catch (failure) {
-      if (failure instanceof ApiError && failure.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
+      if (failure instanceof ApiError && failure.status === 409 && failure.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
         attempt.current = null;
         backToForm();
         setNotice('Kayıt belgeleri güncellendi. Değişen belgeleri inceleyip onayınızı yenileyin.');
         setAvailability('loading');
         await loadDocuments();
-      } else if (failure instanceof ApiError && (failure.errorCode === 'TRIAL_SUBMISSION_CONFLICT'
-        || failure.errorCode === 'TRIAL_SIGNUP_REQUEST_NOT_FOUND')) {
+      } else if (failure instanceof ApiError && (
+        (failure.status === 409 && failure.errorCode === 'TRIAL_SUBMISSION_CONFLICT')
+        || (failure.status === 404 && failure.errorCode === 'TRIAL_SIGNUP_REQUEST_NOT_FOUND')
+      )) {
         attempt.current = null;
         backToForm();
         setError('Önceki istek kullanılamıyor. Bilgilerinizi kontrol edip yeni bir kod isteyin.');
+      } else if (kind === 'verify') {
+        // A committed verification can be retried with the same request ID after a lost response.
+        if (!(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408 || failure.status === 404) {
+          setVerificationUncertain(true);
+          setError('Doğrulama sonucu alınamadı. Aynı kodla tekrar deneyin.');
+        } else {
+          const rejectedCode = failure.status === 422
+            && (failure.errorCode === 'TRIAL_CODE_INVALID' || failure.errorCode === 'TRIAL_CODE_EXPIRED');
+          const usedPhone = failure.status === 409 && failure.errorCode === 'TRIAL_PHONE_ALREADY_USED';
+          if (!verificationUncertain || rejectedCode || usedPhone) clearVerificationAttempt();
+          if (rejectedCode || usedPhone) setCode('');
+          setError(messageFor(failure));
+        }
       } else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 503)
         && failure.errorCode !== 'TRIAL_SMS_UNAVAILABLE') {
         // A gateway can report 503 after start commits. Keep the ID through the availability check.
@@ -144,6 +167,12 @@ export function TrialSignupPage() {
     }
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
+    const profession = field('profession');
+    if (profession !== 'VETERINARIAN' && profession !== 'AUTHORIZED_CLINIC_STAFF') {
+      setError('Başvuru için geçerli bir meslek beyanı seçin.');
+      return;
+    }
+    const chamberNumber = field('chamberRegistrationNo');
     const password = String(data.get('password') ?? '');
     if (password !== String(data.get('passwordRepeat') ?? '')) {
       setError('Şifreler birbiriyle aynı olmalı.');
@@ -151,7 +180,8 @@ export function TrialSignupPage() {
     }
     const payload: Omit<TrialSignupPayload, 'submissionId'> = {
       fullName: field('fullName'), phone: field('phone'), email: field('email'),
-      clinicName: field('clinicName'), city: field('city'), chamberRegistrationNo: field('chamberRegistrationNo'),
+      clinicName: field('clinicName'), city: field('city'), profession,
+      ...(chamberNumber ? { chamberRegistrationNo: chamberNumber } : {}),
       password, legal,
     };
 
@@ -172,15 +202,24 @@ export function TrialSignupPage() {
 
   function handleVerify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!requestId || !/^\d{6}$/.test(code)) return;
+    if (!requestId || actionLock.current) return;
+    const submitted = verificationAttempt.current ?? Object.freeze({ requestId, code });
+    if (!/^\d{6}$/.test(submitted.code)) return;
     void submit('verify', async () => {
-      const login = await trialSignupApi.verify({ requestId, code });
-      window.location.assign(login);
+      verificationAttempt.current = submitted;
+      const result = await trialSignupApi.verify(submitted);
+      clearVerificationAttempt();
+      attempt.current = null;
+      setRequestId(null);
+      setPhone('');
+      setCode('');
+      setResendIn(0);
+      setStep(result === 'PENDING_APPROVAL' ? 'pending' : 'unavailable');
     });
   }
 
   function handleResend() {
-    if (!requestId || resendIn > 0) return;
+    if (!requestId || resendIn > 0 || verificationAttempt.current) return;
     void submit('resend', async () => {
       const cooldown = await trialSignupApi.resendCode({ requestId });
       setResendIn(cooldown);
@@ -207,7 +246,7 @@ export function TrialSignupPage() {
             <>
               <span className="eyebrow">14 Gün Ücretsiz</span>
               <h1>Vetly'yi kendi kliniğinizde deneyin</h1>
-              <p className="updated">Kredi kartı gerekmez. Deneme boyunca tüm modüller açıktır.</p>
+              <p className="updated">Kredi kartı gerekmez. 14 günlük deneme, başvurunuz onaylanıp hesabınız açıldığında başlar.</p>
             </>
           ) : <h1>Deneme kaydı</h1>}
         </section>
@@ -227,10 +266,19 @@ export function TrialSignupPage() {
               )}
             </div>
           )}
-          {/* Form stays mounted while verification or an availability check runs. */}
-          {TRIAL_SIGNUP_ENABLED && <div hidden={step !== 'form' || availability !== 'ready'}>
+          {/* Keep inputs during OTP and catalog recovery, then unmount the form. */}
+          {TRIAL_SIGNUP_ENABLED && (step === 'form' || step === 'code') && <div hidden={step !== 'form' || availability !== 'ready'}>
             <form className="trial-form" onSubmit={handleStart}>
               <fieldset className="trial-fields" disabled={submitting || availability !== 'ready'}>
+              <div className="trial-field">
+                <label htmlFor="trial-profession">Meslek beyanı</label>
+                <select id="trial-profession" name="profession" aria-describedby="trial-profession-description" required defaultValue="">
+                  <option value="" disabled>Mesleğinizi seçin</option>
+                  <option value="VETERINARIAN">Veteriner hekim</option>
+                  <option value="AUTHORIZED_CLINIC_STAFF">Yetkili klinik çalışanı veya asistan</option>
+                </select>
+                <small id="trial-profession-description">Başvuru için klinik adına yetkili olmanız gerekir. Beyanınız incelemede doğrulanır.</small>
+              </div>
               <div className="trial-row">
                 <label className="trial-field">
                   <span>Ad Soyad</span>
@@ -262,8 +310,8 @@ export function TrialSignupPage() {
                   </select>
                 </label>
                 <label className="trial-field">
-                  <span>Veteriner Hekimler Odası Sicil No</span>
-                  <input type="text" name="chamberRegistrationNo" required maxLength={30} />
+                  <span>Veteriner Hekimler Odası Sicil No (isteğe bağlı)</span>
+                  <input type="text" name="chamberRegistrationNo" maxLength={30} />
                 </label>
               </div>
               <div className="trial-row">
@@ -311,8 +359,11 @@ export function TrialSignupPage() {
                   required
                   autoFocus
                   className="trial-code-input"
+                  readOnly={action === 'verify' || verificationUncertain}
                   value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ''))}
+                  onChange={(event) => {
+                    if (!verificationAttempt.current) setCode(event.target.value.replace(/[^0-9]/g, ''));
+                  }}
                 />
               </label>
 
@@ -320,18 +371,34 @@ export function TrialSignupPage() {
               {notice && !error && <p className="trial-status success" role="status">{notice}</p>}
 
               <button type="submit" className="btn btn-primary btn-block" disabled={submitting || code.length !== 6}>
-                {action === 'verify' ? 'Kod doğrulanıyor...' : 'Doğrula ve Denemeyi Başlat'}
+                {action === 'verify' ? 'Kod doğrulanıyor...' : 'Doğrula ve Başvuruyu Gönder'}
               </button>
 
               <div className="trial-code-actions">
-                <button type="button" className="trial-link-button" onClick={handleResend} disabled={resendIn > 0 || submitting}>
+                <button type="button" className="trial-link-button" onClick={handleResend} disabled={resendIn > 0 || submitting || verificationUncertain}>
                   {action === 'resend' ? 'Kod gönderiliyor...' : resendIn > 0 ? `Kodu tekrar gönder (${resendIn} sn)` : 'Kodu tekrar gönder'}
                 </button>
-                <button type="button" className="trial-link-button" onClick={backToForm} disabled={submitting}>
+                <button type="button" className="trial-link-button" onClick={backToForm} disabled={submitting || verificationUncertain}>
                   Bilgileri düzelt
                 </button>
               </div>
             </form>
+          )}
+          {(step === 'pending' || step === 'unavailable') && (
+            <div className="trial-form" role="status">
+              {step === 'pending' ? (
+                <>
+                  <h2>Başvurunuz incelemede</h2>
+                  <p>Hesabınız onaydan sonra açılır ve 14 günlük denemeniz o gün başlar.</p>
+                </>
+              ) : (
+                <>
+                  <h2>Bu doğrulama isteği artık kullanılamıyor</h2>
+                  <p>Mevcut hesabınız varsa <a href={PANEL_LOGIN_URL}>giriş yapın</a>. Başvurunuzla ilgili sorular için bize yazın.</p>
+                </>
+              )}
+              <p><a href="mailto:info@vetly.com.tr">info@vetly.com.tr</a></p>
+            </div>
           )}
         </section>
 
