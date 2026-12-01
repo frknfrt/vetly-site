@@ -323,12 +323,66 @@ for (const failure of ['gateway 503', 'gateway 502', 'timeout', 'network failure
   });
 }
 
+test('locks an in-flight OTP and retries the submitted payload after a delayed 503', async ({ page }) => {
+  let releaseResponse!: () => void;
+  const responsePending = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  let firstVerification = true;
+  let failedOtpAttempts = 0;
+  await page.route(apiOrigin + verify, async (route) => {
+    const first = firstVerification;
+    firstVerification = false;
+    const upstream = await route.fetch({ maxRetries: 0 });
+    if (route.request().postDataJSON().code !== '123456') {
+      failedOtpAttempts++;
+      await route.fulfill({ status: 422, json: { errorCode: 'TRIAL_CODE_INVALID' } });
+    } else if (first) {
+      await responsePending;
+      await route.fulfill({ status: 503, headers: { 'access-control-allow-origin': siteOrigin }, body: 'Synthetic gateway failure' });
+    } else {
+      await route.fulfill({ response: upstream });
+    }
+  });
+
+  await beginTrial(page);
+  try {
+    await submitOtp(page);
+    await expect.poll(() => fixture.requests('POST', verify).length).toBe(1);
+    const code = page.getByLabel('Doğrulama Kodu', { exact: true });
+    await code.press('ControlOrMeta+A');
+    await code.pressSequentially('654321');
+    await expect(code).toHaveValue('123456');
+    await expect(code).not.toBeEditable();
+
+    // Exercise the synchronous submit guard independently of the disabled button.
+    await page.locator('form.trial-form-narrow').evaluate((form) => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const gateway = page.waitForResponse((response) => response.url() === apiOrigin + verify && response.status() === 503);
+    releaseResponse();
+    await gateway;
+  } finally {
+    releaseResponse();
+  }
+
+  await expect(page.getByRole('alert')).toContainText('Doğrulama sonucu alınamadı');
+  await expect(page.getByLabel('Doğrulama Kodu', { exact: true })).not.toBeEditable();
+  await page.getByRole('button', { name: 'Doğrula ve Başvuruyu Gönder' }).click();
+  await expect(page.getByRole('heading', { name: 'Başvurunuz incelemede' })).toBeVisible();
+  expect(fixture.requests('POST', verify).map(({ body }) => body)).toEqual([
+    { requestId, code: '123456' }, { requestId, code: '123456' },
+  ]);
+  expect(failedOtpAttempts).toBe(0);
+  expect(fixture.requests('POST', start)).toHaveLength(1);
+  expect(fixture.requests('POST', resend)).toHaveLength(0);
+});
+
 test('OTP handles invalid, expired and throttled requests before generic unavailable state', async ({ page }) => {
   await beginTrial(page);
   fixture.reply(verify,
     { status: 503, body: 'Synthetic gateway failure' },
     { status: 429, body: { errorCode: 'TRIAL_RATE_LIMITED' } },
     { status: 422, body: { errorCode: 'TRIAL_CODE_INVALID', message: 'fixture@example.test' } },
+    { status: 503, body: 'Synthetic gateway failure' },
     { status: 422, body: { errorCode: 'TRIAL_CODE_EXPIRED' } },
     { status: 200, body: { status: 'UNAVAILABLE' } },
   );
@@ -340,9 +394,16 @@ test('OTP handles invalid, expired and throttled requests before generic unavail
   await expect(page.getByRole('button', { name: 'Bilgileri düzelt' })).toBeDisabled();
   await verifyButton.click();
   await expect(page.getByRole('alert')).toHaveText('Doğrulama kodu geçersiz. Kodu kontrol edin.');
-  await expect(page.getByLabel('Doğrulama Kodu', { exact: true })).toBeEditable();
-  await submitOtp(page);
+  const code = page.getByLabel('Doğrulama Kodu', { exact: true });
+  await expect(code).toBeEditable();
+  await expect(code).toHaveValue('');
+  await code.fill('654321');
+  await verifyButton.click();
+  await expect(page.getByRole('alert')).toContainText('Doğrulama sonucu alınamadı');
+  await verifyButton.click();
   await expect(page.getByRole('alert')).toContainText('Kodun süresi doldu');
+  await expect(code).toBeEditable();
+  await expect(code).toHaveValue('');
   fixture.reply(resend, { status: 429, body: { errorCode: 'TRIAL_RATE_LIMITED' } });
   const resendButton = page.getByRole('button', { name: 'Kodu tekrar gönder', exact: true });
   await resendButton.click();
@@ -354,7 +415,10 @@ test('OTP handles invalid, expired and throttled requests before generic unavail
   await expect(page.getByRole('heading', { name: 'Bu doğrulama isteği artık kullanılamıyor' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'giriş yapın' })).toHaveAttribute('href', panelOrigin + '/login');
   await expect(page).toHaveURL(siteOrigin + '/deneme');
-  expect(fixture.requests('POST', verify)[4].body).toEqual({ requestId, code: '123456' });
+  const verifications = fixture.requests('POST', verify).map(({ body }) => body);
+  expect(verifications.slice(3)).toEqual([
+    { requestId, code: '654321' }, { requestId, code: '654321' }, { requestId, code: '123456' },
+  ]);
 });
 
 test('verified clinic staff can apply without chamber number and wait for approval', async ({ page }) => {

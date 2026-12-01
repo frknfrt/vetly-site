@@ -64,6 +64,7 @@ export function TrialSignupPage() {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [verificationUncertain, setVerificationUncertain] = useState(false);
+  const verificationAttempt = useRef<Readonly<{ requestId: string; code: string }> | null>(null);
   const [resendIn, setResendIn] = useState(0);
 
   const loadDocuments = useCallback((signal?: AbortSignal) => {
@@ -92,8 +93,13 @@ export function TrialSignupPage() {
     return () => window.clearTimeout(timer);
   }, [resendIn]);
 
-  function backToForm() {
+  function clearVerificationAttempt() {
+    verificationAttempt.current = null;
     setVerificationUncertain(false);
+  }
+
+  function backToForm() {
+    clearVerificationAttempt();
     setStep('form');
     setRequestId(null);
     setCode('');
@@ -130,10 +136,11 @@ export function TrialSignupPage() {
           setVerificationUncertain(true);
           setError('Doğrulama sonucu alınamadı. Aynı kodla tekrar deneyin.');
         } else {
-          if (failure.status === 422 && (failure.errorCode === 'TRIAL_CODE_INVALID' || failure.errorCode === 'TRIAL_CODE_EXPIRED')
-            || failure.status === 409 && failure.errorCode === 'TRIAL_PHONE_ALREADY_USED') {
-            setVerificationUncertain(false);
-          }
+          const rejectedCode = failure.status === 422
+            && (failure.errorCode === 'TRIAL_CODE_INVALID' || failure.errorCode === 'TRIAL_CODE_EXPIRED');
+          const usedPhone = failure.status === 409 && failure.errorCode === 'TRIAL_PHONE_ALREADY_USED';
+          if (!verificationUncertain || rejectedCode || usedPhone) clearVerificationAttempt();
+          if (rejectedCode || usedPhone) setCode('');
           setError(messageFor(failure));
         }
       } else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 503)
@@ -195,10 +202,13 @@ export function TrialSignupPage() {
 
   function handleVerify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!requestId || !/^\d{6}$/.test(code)) return;
+    if (!requestId || actionLock.current) return;
+    const submitted = verificationAttempt.current ?? Object.freeze({ requestId, code });
+    if (!/^\d{6}$/.test(submitted.code)) return;
     void submit('verify', async () => {
-      const result = await trialSignupApi.verify({ requestId, code });
-      setVerificationUncertain(false);
+      verificationAttempt.current = submitted;
+      const result = await trialSignupApi.verify(submitted);
+      clearVerificationAttempt();
       attempt.current = null;
       setRequestId(null);
       setPhone('');
@@ -209,7 +219,7 @@ export function TrialSignupPage() {
   }
 
   function handleResend() {
-    if (!requestId || resendIn > 0 || verificationUncertain) return;
+    if (!requestId || resendIn > 0 || verificationAttempt.current) return;
     void submit('resend', async () => {
       const cooldown = await trialSignupApi.resendCode({ requestId });
       setResendIn(cooldown);
@@ -349,9 +359,11 @@ export function TrialSignupPage() {
                   required
                   autoFocus
                   className="trial-code-input"
-                  readOnly={verificationUncertain}
+                  readOnly={action === 'verify' || verificationUncertain}
                   value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ''))}
+                  onChange={(event) => {
+                    if (!verificationAttempt.current) setCode(event.target.value.replace(/[^0-9]/g, ''));
+                  }}
                 />
               </label>
 
