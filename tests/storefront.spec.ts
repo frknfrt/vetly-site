@@ -227,6 +227,59 @@ test('pending and ambiguous start retries prevent duplicate submission IDs', asy
   expect(repositioned.body.submissionId).toBe(first.body.submissionId);
 });
 
+test('a gateway 503 after processing reuses the submission ID without sending another OTP', async ({ page }) => {
+  fixture.replyAfterStart({ status: 503, body: 'upstream unavailable' });
+  await openTrial(page);
+  await fillForm(page);
+  await acceptRequired(page);
+  const sendCode = page.getByRole('button', { name: 'Doğrulama Kodu Gönder' });
+  await sendCode.click();
+  await expect(page.getByRole('status').filter({ hasText: unavailable })).toBeVisible();
+  expect(fixture.otpOperations()).toBe(1);
+  await page.getByRole('button', { name: 'Tekrar dene', exact: true }).click();
+  await sendCode.click();
+  await expect(page.getByRole('heading', { name: 'Telefonunuzu doğrulayın' })).toBeVisible();
+  const submissions = fixture.requests('POST', start);
+  expect(submissions).toHaveLength(2);
+  expect(fixture.otpOperations()).toBe(1);
+  expect(submissions[1].body.submissionId).toBe(submissions[0].body.submissionId);
+});
+
+for (const failure of ['network failure', 'timeout', 'gateway 502', 'malformed success'] as const) {
+  test(`a ${failure} after processing preserves the OTP submission ID`, async ({ page }) => {
+    if (failure === 'network failure') {
+      await page.route(apiOrigin + start, async (route) => {
+        await route.fetch({ maxRetries: 0 });
+        await route.abort('failed');
+      }, { times: 1 });
+    } else if (failure === 'timeout') {
+      await page.addInitScript(() => {
+        const timeout = AbortSignal.timeout;
+        AbortSignal.timeout = (milliseconds) => timeout(Math.min(milliseconds, 800));
+      });
+      fixture.replyAfterStart({ status: 200, body: { requestId, resendAvailableInSeconds: 1 }, delay: 3000 });
+    } else if (failure === 'gateway 502') {
+      fixture.replyAfterStart({ status: 502, body: 'bad gateway' });
+    } else {
+      fixture.replyAfterStart({ status: 200, body: { requestId: 'invalid ID' } });
+    }
+
+    await openTrial(page);
+    await fillForm(page);
+    await acceptRequired(page);
+    const sendCode = page.getByRole('button', { name: 'Doğrulama Kodu Gönder' });
+    await sendCode.click();
+    await expect(page.getByRole('alert')).toContainText('Bağlantınızı kontrol');
+    expect(fixture.otpOperations()).toBe(1);
+    await sendCode.click();
+    await expect(page.getByRole('heading', { name: 'Telefonunuzu doğrulayın' })).toBeVisible();
+    const submissions = fixture.requests('POST', start);
+    expect(submissions).toHaveLength(2);
+    expect(fixture.otpOperations()).toBe(1);
+    expect(submissions[1].body.submissionId).toBe(submissions[0].body.submissionId);
+  });
+}
+
 test('OTP handles invalid, expired and throttled requests before generic login', async ({ page }) => {
   await interceptPanelLogin(page);
   await beginTrial(page);
@@ -271,6 +324,7 @@ test('the default release build keeps both trial and paid checkout closed', asyn
   await page.goto(closedOrigin + '/deneme');
   await expect(page.getByRole('status').filter({ hasText: unavailable })).toBeVisible();
   expect(fixture.requests('GET', legalPath)).toHaveLength(0);
+  await expect(page.locator('form.trial-form')).toHaveCount(0);
   fixture.reply('/api/v1/public/signup/plans', {
     status: 200,
     body: [{ id: 'fixture', planVersionId: 'fixture-1', code: 'FIXTURE', name: 'Sentetik Plan', monthlyPrice: 1,
@@ -281,6 +335,13 @@ test('the default release build keeps both trial and paid checkout closed', asyn
   await expect(page.getByRole('link', { name: /hemen satın al|ödeme yap/i })).toHaveCount(0);
   await expect(page.locator('form input[name="adminEmail"]')).toHaveCount(0);
   expect(fixture.requests('POST', '/api/v1/public/signup/checkout')).toHaveLength(0);
+  await expect(page.locator('a[href="/deneme"]')).toHaveCount(0);
+  await expect(page.locator('header').getByRole('link', { name: 'Giriş Yap' })).toBeVisible();
+  await expect(page.locator('#iletisim').getByRole('heading', { name: 'Vetly hakkında bilgi alın' })).toBeVisible();
+  await expect(page.locator('#fiyatlandirma').getByRole('button', { name: 'İletişime geçin' })).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.mobile-sticky-cta').getByRole('link', { name: 'İletişime geçin' })).toHaveAttribute('href', '#iletisim');
+  await expect(page.locator('footer').getByRole('link', { name: 'Gizlilik Politikası' })).toBeVisible();
 });
 
 test('cookie reject, accept, withdrawal and font loading stay first-party', async ({ page, context }) => {
@@ -341,6 +402,8 @@ test('public routes preserve canonical URL, sitemap, robots and content-bearing 
       const html = await page.content();
       await staticPage.setContent(html);
       await expect(staticPage.locator('h1')).toHaveText(await heading.innerText());
+      await expect(staticPage.locator('a[href="/deneme"]')).toHaveCount(0);
+      if (path === '/deneme') await expect(staticPage.getByText(unavailable, { exact: false })).toBeVisible();
       await writeFile(info.outputPath(path === '/' ? 'index.html' : path.slice(1) + '.html'), html);
     }
   } finally {
@@ -349,6 +412,34 @@ test('public routes preserve canonical URL, sitemap, robots and content-bearing 
   expect([...external]).toEqual([apiOrigin + '/api/v1/public/signup/plans']);
   const sitemap = await (await request.get(closedOrigin + '/sitemap.xml')).text();
   expect(sitemap).toContain('https://www.vetly.com.tr/gizlilik-politikasi');
+  expect(sitemap).not.toContain('<loc>https://www.vetly.com.tr/deneme</loc>');
   const robots = await (await request.get(closedOrigin + '/robots.txt')).text();
   expect(robots).toContain('https://www.vetly.com.tr/sitemap.xml');
+});
+
+test('the enabled build keeps desktop and mobile trial links, prerendered links and the sitemap entry', async ({ page, request, browser }, info) => {
+  await page.goto(siteOrigin + '/');
+  for (const section of ['header', '.hero', '#iletisim', 'footer']) {
+    await expect(page.locator(section).getByRole('link', { name: /14 Gün Ücretsiz/ })).toHaveAttribute('href', '/deneme');
+  }
+  await expect(page.locator('form input[name="adminEmail"]')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.mobile-sticky-cta').getByRole('link', { name: '14 Gün Ücretsiz Dene' })).toBeVisible();
+  const html = await page.content();
+  const staticContext = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await staticContext.route('**/*', (route) => route.abort('blockedbyclient'));
+    const staticPage = await staticContext.newPage();
+    await staticPage.setContent(html);
+    await expect(staticPage.locator('header a[href="/deneme"]')).toHaveCount(1);
+    await expect(staticPage.locator('footer a[href="/deneme"]')).toHaveCount(1);
+  } finally {
+    await staticContext.close();
+  }
+  await mkdir(info.outputDir, { recursive: true });
+  await writeFile(info.outputPath('enabled-index.html'), html);
+  const sitemap = await request.get(siteOrigin + '/sitemap.xml');
+  expect(sitemap.ok()).toBe(true);
+  expect(await sitemap.text()).toContain('<loc>https://www.vetly.com.tr/deneme</loc>');
+  expect(fixture.requests('POST', '/api/v1/public/signup/checkout')).toHaveLength(0);
 });

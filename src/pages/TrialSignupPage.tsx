@@ -3,12 +3,12 @@ import { ApiError } from '../api/client';
 import { PANEL_LOGIN_URL, trialSignupApi, type TrialDocuments, type TrialSignupPayload } from '../api/trialSignupApi';
 import { LegalHeader } from '../components/LegalHeader';
 import { LegalFooter } from '../components/LegalFooter';
+import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 import { TrialLegalFields } from '../components/TrialLegalFields';
 import { emptyTrialSelections, legalEvidence, retainCurrentSelections } from '../lib/trialSelections';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { TURKISH_CITIES } from '../lib/turkishCities';
 
-const trialEnabled = import.meta.env.VITE_TRIAL_SIGNUP_ENABLED === 'true';
 const unavailableMessage = 'Deneme kaydı şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.';
 const rateLimited = 'Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.';
 
@@ -42,8 +42,10 @@ function messageFor(error: unknown): string {
 
 export function TrialSignupPage() {
   usePageMeta({
-    title: '14 Gün Ücretsiz Deneyin | Vetly',
-    description: 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; formu doldurun, telefonunuzu doğrulayın, hemen başlayın.',
+    title: TRIAL_SIGNUP_ENABLED ? '14 Gün Ücretsiz Deneyin | Vetly' : 'Deneme Kaydı | Vetly',
+    description: TRIAL_SIGNUP_ENABLED
+      ? 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; formu doldurun, telefonunuzu doğrulayın, hemen başlayın.'
+      : unavailableMessage,
     path: '/deneme',
   });
 
@@ -52,7 +54,7 @@ export function TrialSignupPage() {
   const actionLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>(trialEnabled ? 'loading' : 'unavailable');
+  const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>(TRIAL_SIGNUP_ENABLED ? 'loading' : 'unavailable');
   const [documents, setDocuments] = useState<TrialDocuments | null>(null);
   const latestDocuments = useRef<TrialDocuments | null>(null);
   const [selections, setSelections] = useState(emptyTrialSelections);
@@ -77,7 +79,7 @@ export function TrialSignupPage() {
   }, []);
 
   useEffect(() => {
-    if (!trialEnabled) return;
+    if (!TRIAL_SIGNUP_ENABLED) return;
     const lifecycle = new AbortController();
     void loadDocuments(lifecycle.signal);
     return () => lifecycle.abort();
@@ -99,7 +101,7 @@ export function TrialSignupPage() {
   }
 
   async function submit(kind: NonNullable<typeof action>, perform: () => Promise<void>) {
-    if (!trialEnabled || availability !== 'ready' || actionLock.current) return;
+    if (!TRIAL_SIGNUP_ENABLED || availability !== 'ready' || actionLock.current) return;
     actionLock.current = true;
     setAction(kind);
     setError(null);
@@ -120,7 +122,7 @@ export function TrialSignupPage() {
         setError('Önceki istek kullanılamıyor. Bilgilerinizi kontrol edip yeni bir kod isteyin.');
       } else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 503)
         && failure.errorCode !== 'TRIAL_SMS_UNAVAILABLE') {
-        attempt.current = null;
+        // A gateway can report 503 after start commits. Keep the ID through the availability check.
         backToForm();
         setAvailability('unavailable');
       } else {
@@ -201,9 +203,13 @@ export function TrialSignupPage() {
         <LegalHeader />
 
         <section className="legal-hero wrap" id="main-content">
-          <span className="eyebrow">14 Gün Ücretsiz</span>
-          <h1>Vetly'yi kendi kliniğinizde deneyin</h1>
-          <p className="updated">Kredi kartı gerekmez. Deneme boyunca tüm modüller açıktır.</p>
+          {TRIAL_SIGNUP_ENABLED ? (
+            <>
+              <span className="eyebrow">14 Gün Ücretsiz</span>
+              <h1>Vetly'yi kendi kliniğinizde deneyin</h1>
+              <p className="updated">Kredi kartı gerekmez. Deneme boyunca tüm modüller açıktır.</p>
+            </>
+          ) : <h1>Deneme kaydı</h1>}
         </section>
 
         <section className="trial-signup wrap">
@@ -212,7 +218,7 @@ export function TrialSignupPage() {
               {availability === 'loading' ? <p>Kayıt belgeleri yükleniyor…</p> : (
                 <>
                   <p>{unavailableMessage}</p>
-                  {trialEnabled && (
+                  {TRIAL_SIGNUP_ENABLED && (
                     <button type="button" className="trial-link-button" disabled={submitting}
                       onClick={retryDocuments}>Tekrar dene</button>
                   )}
@@ -222,7 +228,7 @@ export function TrialSignupPage() {
             </div>
           )}
           {/* Form stays mounted while verification or an availability check runs. */}
-          <div hidden={!trialEnabled || step !== 'form' || availability !== 'ready'}>
+          {TRIAL_SIGNUP_ENABLED && <div hidden={step !== 'form' || availability !== 'ready'}>
             <form className="trial-form" onSubmit={handleStart}>
               <fieldset className="trial-fields" disabled={submitting || availability !== 'ready'}>
               <div className="trial-row">
@@ -286,7 +292,7 @@ export function TrialSignupPage() {
                 <a href={PANEL_LOGIN_URL}>Giriş yapın</a>
               </p>
             </form>
-          </div>
+          </div>}
           {step === 'code' && availability === 'ready' && (
             <form className="trial-form trial-form-narrow" onSubmit={handleVerify}>
               <h2>Telefonunuzu doğrulayın</h2>

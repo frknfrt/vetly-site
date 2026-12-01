@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 
 export function Faq() {
   return (
@@ -33,10 +34,10 @@ export function Faq() {
               <summary className="faq-question">Bir sorum olursa nasıl destek alabilirim?<span className="plus">+</span></summary>
               <div className="faq-answer"><a href="mailto:info@vetly.com.tr">info@vetly.com.tr</a> adresinden bize ulaşabilir veya sağ alttaki WhatsApp butonunu kullanabilirsiniz.</div>
             </details>
-            <details className="faq-item reveal">
+            {TRIAL_SIGNUP_ENABLED && <details className="faq-item reveal">
               <summary className="faq-question">Ücretsiz deneme nasıl işliyor?<span className="plus">+</span></summary>
               <div className="faq-answer"><Link to="/deneme">Deneme formunu</Link> doldurup telefonunuza gelen kodu girdiğinizde 14 günlük denemeniz başlar; kredi kartı gerekmez ve tüm modüller açıktır. Süre bitince panel kapanır, girdiğiniz veriler silinmez; üyelik için bizimle iletişime geçmeniz yeterli.</div>
-            </details>
+            </details>}
           </div>
         </div>
       </section>

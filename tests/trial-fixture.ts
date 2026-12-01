@@ -49,6 +49,8 @@ type Reply = { status: number; body: unknown; delay?: number; drop?: boolean; tr
 export function createTrialFixture() {
   const traffic: RecordedRequest[] = [];
   const replies = new Map<string, Reply[]>();
+  const processedStartIds = new Set<string>();
+  const postProcessingReplies: Reply[] = [];
   let current = catalog();
 
   function send(response: ServerResponse, reply: Reply) {
@@ -91,11 +93,16 @@ export function createTrialFixture() {
     } else if (path === legalPath && method === 'GET') {
       send(response, { status: 200, body: current });
     } else if (path === trialPath + '/start' && method === 'POST') {
-      if (!body.submissionId || !body.legal || body.consentAccepted !== undefined) {
+      if (typeof body.submissionId !== 'string' || !body.legal || body.consentAccepted !== undefined) {
         send(response, { status: 400, body: { errorCode: 'VALIDATION_ERROR' } });
         return;
       }
-      send(response, { status: 200, body: { requestId, resendAvailableInSeconds: 1 } });
+      const replay = processedStartIds.has(body.submissionId);
+      processedStartIds.add(body.submissionId);
+      const result = (!replay && postProcessingReplies.shift())
+        || { status: 200, body: { requestId, resendAvailableInSeconds: 1 } };
+      if (result.delay) setTimeout(() => send(response, result), result.delay);
+      else send(response, result);
     } else if (path === trialPath + '/resend' && method === 'POST') {
       send(response, { status: 200, body: { resendAvailableInSeconds: 1 } });
     } else if (path === trialPath + '/verify' && method === 'POST') {
@@ -117,10 +124,14 @@ export function createTrialFixture() {
     reset() {
       traffic.length = 0;
       replies.clear();
+      processedStartIds.clear();
+      postProcessingReplies.length = 0;
       current = catalog();
     },
     useCatalog(documents: ReturnType<typeof catalog>) { current = documents; },
     reply(path: string, ...values: Reply[]) { replies.set(path, values); },
+    replyAfterStart(reply: Reply) { postProcessingReplies.push(reply); },
+    otpOperations() { return processedStartIds.size; },
     requests(method: string, path: string) { return traffic.filter((r) => r.method === method && r.path === path); },
   };
 }

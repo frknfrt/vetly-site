@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 import { useEffect, useRef } from 'react';
 
 export function Hero() {
@@ -21,10 +22,12 @@ export function Hero() {
             <h1>Kliniğinizi yönetmenin <span className="hl">en akıllı</span> yolu</h1>
             <p className="hero-sub">SOAP kaydından TARBİL bildirimine, muayene notundan stok takibine — Vetly ile hepsi tek ekranda.</p>
             <div className="hero-ctas">
-              <Link to="/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</Link>
+              {TRIAL_SIGNUP_ENABLED
+                ? <Link to="/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</Link>
+                : <a href="#iletisim" className="btn btn-primary">İletişime geçin</a>}
               <a href="#ozellikler" className="btn btn-ghost">Özellikleri İncele</a>
             </div>
-            <p className="hero-note">Kredi kartı gerekmez · Kurulum aynı gün tamamlanır · Uzman destek dahildir</p>
+            <p className="hero-note">{TRIAL_SIGNUP_ENABLED && 'Kredi kartı gerekmez · '}Kurulum aynı gün tamamlanır · Uzman destek dahildir</p>
           </div>
 
           <div className="visual-stage">
