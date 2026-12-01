@@ -6,12 +6,14 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+  <!-- trial-signup -->
   <url>
     <loc>https://www.vetly.com.tr/deneme</loc>
     <lastmod>2026-11-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <!-- /trial-signup -->
   <url>
     <loc>https://www.vetly.com.tr/gizlilik-politikasi</loc>
     <lastmod>2026-10-03</lastmod>

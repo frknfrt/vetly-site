@@ -1,3 +1,6 @@
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/plus-jakarta-sans/wght.css';
+
 :root {
   /* ---- Vetly marka renkleri (ana üründeki gerçek design tokens dosyasından) ---- */
   --color-ink-900: #180f24;
@@ -27,8 +30,8 @@
   --color-ai-600: #2554c7;
   --color-ai-100: #e3ebfb;
 
-  --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-body: 'Inter', system-ui, sans-serif;
+  --font-heading: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, sans-serif;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -615,6 +618,16 @@ footer.legal-footer { background: var(--color-paper); border-top: 1px solid var(
   background: var(--color-paper); border: 1px solid var(--color-border);
   border-radius: var(--radius-lg); padding: 28px; box-shadow: var(--shadow-sm);
 }
+.trial-fields, .trial-legal-fields {
+  display: grid; min-width: 0; gap: 16px; border: 0; padding: 0; margin: 0;
+}
+.trial-legal-fields { gap: 10px; }
+.trial-legal-fields legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
+.trial-legal-item { display: grid; min-width: 0; gap: 8px; }
+.trial-legal-document { background: var(--color-cream); border-radius: var(--radius-sm); padding: 10px 12px; }
+.trial-legal-document summary { color: var(--color-brand-700); font-weight: 600; cursor: pointer; }
+.trial-document-version { font-size: 13px; color: var(--color-text-muted); margin: 8px 0; }
+.trial-document-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
 .trial-form-narrow { max-width: 440px; }
 .trial-form h2 { font-size: 20px; font-weight: 700; }
 .trial-lede { font-size: 15px; line-height: 1.6; color: var(--color-text-muted); }

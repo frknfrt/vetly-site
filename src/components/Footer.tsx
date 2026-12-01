@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 import { openCookieSettings } from '../lib/cookieConsent';
 import logoMark from '../assets/logo-mark.png';
 import { SIGNUP_CHECKOUT_ENABLED } from '../config/paymentFlows';
@@ -33,7 +34,7 @@ export function Footer() {
                 soru sorun" formu DEGIL. Eskiden "Iletisim Formu" diye etiketliydi,
                 bu da soru sormak isteyen bir ziyaretciyi yaniltiyordu. Etiket,
                 linkin gercekte gotürdugu yeri yansitacak sekilde duzeltildi. */}
-            <Link to="/deneme">14 Gün Ücretsiz Deneme</Link>
+            {TRIAL_SIGNUP_ENABLED && <Link to="/deneme">14 Gün Ücretsiz Deneme</Link>}
             {SIGNUP_CHECKOUT_ENABLED && <a href="#iletisim">Kayıt / Üyelik Formu</a>}
           </div>
           <div className="footer-col">

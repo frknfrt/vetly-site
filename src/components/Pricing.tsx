@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { signupApi, type BillingPeriod, type SignupPlan } from '../api/signupApi';
+import { SIGNUP_CHECKOUT_ENABLED } from '../config/paymentFlows';
+import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 import { planLimitLines, visibleFeatures } from '../lib/planLimits';
 
 interface PricingProps {
@@ -9,6 +11,7 @@ interface PricingProps {
 }
 
 export function Pricing({ onSelectPlan, billingPeriod, onBillingPeriodChange }: PricingProps) {
+  const signupAction = TRIAL_SIGNUP_ENABLED || SIGNUP_CHECKOUT_ENABLED ? 'Hemen Başla' : 'İletişime geçin';
   const [plans, setPlans] = useState<SignupPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [cardsVisible, setCardsVisible] = useState(false);
@@ -142,7 +145,7 @@ export function Pricing({ onSelectPlan, billingPeriod, onBillingPeriodChange }: 
                   onClick={() => handleSelect(plan)}
                   disabled={price == null}
                 >
-                  {price == null ? 'Yıllık ödeme sunulmuyor' : 'Hemen Başla'}
+                  {price == null ? 'Yıllık ödeme sunulmuyor' : signupAction}
                 </button>
               </div>
               );

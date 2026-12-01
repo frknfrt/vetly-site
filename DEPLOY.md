@@ -2,7 +2,8 @@
 
 Bu kılavuz vitrinin hosting operatörü ve uygulama VPS operatörü içindir. Canlı değişiklik için ayrı
 onay gerekir. VET-9, VET-13 ve VET-14 kapanmadan kayıt CTA'sı, /deneme ve public TRIAL yayımlanmaz.
-Kamuya açık ücretli checkout kapalı kalır.
+Kamuya açık ücretli checkout kapalı kalır. VET-13C ile birlikte yapılan sürüm geçişinde
+[storefront ve backend kontrol listesi](docs/VET-8-LEGAL-INTEGRATION.md#coordinated-rollout-and-rollback-checklist) de uygulanır.
 
 ## 1. Mevcut hosting'i doğrula
 
@@ -37,13 +38,15 @@ canlıya yükleme. cPanel geri dönüş özelliğinin kullanılabilirliği hosti
 
    ```bash
    npm ci
-   VITE_SIGNUP_CHECKOUT_ENABLED=false npm run build
+   VITE_SIGNUP_CHECKOUT_ENABLED=false VITE_TRIAL_SIGNUP_ENABLED=false npm run build
    ```
 
-   PowerShell için önce `$env:VITE_SIGNUP_CHECKOUT_ENABLED = 'false'` ayarla, ardından
+   PowerShell için `$env:VITE_SIGNUP_CHECKOUT_ENABLED = 'false'` ve
+   `$env:VITE_TRIAL_SIGNUP_ENABLED = 'false'` ayarla, ardından
    `npm ci` ve `npm run build` çalıştır. Canlıda doğrulanmış prerender adımıyla çıktıyı üret.
    Mevcut yasal ve iletişim içeriğini, canonical meta, sitemap ve robots.txt'yi karşılaştır.
-   Yeni adayda ödeme düğmesinin görünmediğini kontrol et.
+   Kapalı adayın prerender HTML'inde ve mobil vitrinde kayıt CTA'sı bulunmamalı. Üretilen
+   sitemap'te `/deneme` olmamalı. Ödeme formu ve düğmesi kapalı kalmalı.
 4. [Apache örneğini](deploy/htaccess.example) doğrulanmış hosting kurallarıyla staging'de birleştir.
    Örnek Apache 2.4, mod_rewrite, izinli .htaccess ve Apache'nin istemci TLS durumunu görmesi
    varsayımıyla çalışır. TLS edge'de sonlanıyorsa yönlendirmeyi o katmanda veya hosting'in güvenilir
@@ -51,26 +54,40 @@ canlıya yükleme. cPanel geri dönüş özelliğinin kullanılabilirliği hosti
    doğrulamasını ve mevcut hazır .html dosyalarını koru. /deneme SPA fallback'i onaya kadar
    yalnız erişimi kısıtlı staging provasında kullanılır.
 5. HTTP apex, HTTP www ve HTTPS apex için yol ve sorgu parametreleri korunarak tek adımda 301
-   doğrula. Canonical HTTPS www'de ek yönlendirme olmamalı. /deneme doğrudan ve yenilemede,
-   mobilde, yasal sayfalarda, sitemap ve gerçek asset'lerde 200 beklenir. Bilinmeyen rota ve asset
-   404 kalır. Staging'de aday siteyi kaldırmadan ayrı bir geri dönüş kökünde eski yedeği açıp aynı
-   envanter ve HTTP kontrollerini çalıştır. Yeni ve eski hashed asset'leri geçiş süresince koru.
+   doğrula. Canonical HTTPS www'de ek yönlendirme olmamalı. Ana sayfa, yasal sayfalar, sitemap ve
+   mevcut asset'lerde 200 beklenir. Kapalı aday `/deneme` rotasını sunuyorsa doğrudan ziyarette ve
+   yenilemede HTTP 200 ile kayıt kullanılamıyor ekranını gösterir. Hosting bu rotayı sunmuyorsa
+   404 beklenir. Bilinmeyen rota ve asset 404 kalır. Staging'de aday siteyi kaldırmadan ayrı bir
+   geri dönüş kökünde eski yedeği açıp aynı envanter ve HTTP kontrollerini çalıştır. Yeni ve eski
+   hashed asset'leri geçiş süresince koru.
 
-## 3. Onay sonrası koordineli geçiş
+## 3. Kayıt kapalıyken staging ve koordineli geçiş
 
-- Hosting provası, yedek, geri dönüş ve TRIAL önkoşulları kabul edilince değişiklik penceresi ve
-  iki operatör belirlenir. Canonical hedef `https://www.vetly.com.tr` olarak korunur.
+- Hosting, yedek ve geri dönüş provaları kabul edilince onaylı değişiklik penceresi ve iki operatör
+  belirlenir. Canonical hedef `https://www.vetly.com.tr` olarak korunur. Genel kayıt kapısı
+  kurulumdan önce kapalı doğrulanır ve dağıtım ile geri dönüş boyunca kapalı tutulur.
+- **Kısıtlı staging:** Uyumlu VET-13C backend'i, onaylı test kataloğu ve staging'e özel erişimle
+  `Origin: https://www.vetly.com.tr` kullan. Anonim `GET /api/v1/public/legal/trial` için 200, üç
+  `/api/v1/public/signup/trial/{start,resend,verify}` OPTIONS isteği için 200 ve tam
+  `Access-Control-Allow-Origin: https://www.vetly.com.tr` bekle. CORS isteğine kimlik bilgisi
+  ekleme. İzin verilmeyen origin için 403 bekle. Mobil kayıt ve OTP provasını yalnız izinli test
+  verisi ve staging'de yap. Kapalı storefront adayını aynı staging'de ayrıca doğrula.
+- **Kapalı genel ingress:** Kurulumdan önce gerçek giriş yollarını ve alias'ları envanterle.
+  Nginx reload sonrası eski worker'ların boşaldığını, özel son-hop ve uygulama dinleyicilerinin
+  loopback sınırını, dış yanıtları ve readiness'i backend değişikliğinden önce doğrula.
+  Yasal katalog GET'i, üç TRIAL OPTIONS isteği ve güvenli, boş POST probları dahil kapı kapsamındaki
+  isteklerde `503 VETLY_TRIAL_GATE_CLOSED_FINAL_HOP` bekle. Aynı koruma checkout ve keşfedilen
+  alias'lar için de geçerli. Genel ingress'te TRIAL için başarılı CORS preflight bekleme.
 - Uygulama VPS operatörü mevcut sürümde `VETLY_SITE_ORIGIN=https://www.vetly.com.tr` ayarlar.
   Etkin ortam ayarı için yalnız mevcut backend servisini kontrollü yeniden başlatır. Yeni JAR veya
   migration uygulanmaz. Origin tek değerli olduğundan CORS ve hosting yönlendirmesi aynı
   pencerede kesintiyi en aza indirecek şekilde yapılır. Private API CORS kapsamı genişletilmez.
   [Backend işletim adımları](https://github.com/frknfrt/MyVet/blob/main/docs/deployment-automation.md)
-- Önce 302 ile canonical zincirini, uygulama readiness'ini ve üç TRIAL OPTIONS isteğini doğrula.
-  `https://www.vetly.com.tr` için 200 ve tam Access-Control-Allow-Origin, ilgisiz origin için 403
-  beklenir. Ana sayfa, legal ve iletişim içeriği, asset ve checkout 503 sağlanınca 301'e geç.
-  301 tarayıcılarda saklanabilir. Geri dönüşü staging'de doğrulamadan kalıcı yönlendirmeyi açma.
-- Onaylı prerender adayını gerçek yayın yöntemiyle kullan. Yalnız yetkilendirilmiş telefon ve
-  e-posta kullanarak mobil kayıt ve SMS akışını doğrula. Ödeme kapalı kalır.
+- Önce 302 ile canonical zincirini, ana/yasal sayfaları, iletişim içeriğini ve asset'leri doğrula.
+  Readiness ile kapalı ingress kontrollerini tamamlayınca ve staging geri dönüşü geçmişse 301'e
+  geç. 301 tarayıcılarda saklanabilir. Onaylı kapalı prerender adayını gerçek yayın yöntemiyle
+  kullan. Ücretli checkout kapalı kalır. VET-9, VET-13 ve VET-14 kabulü ile ayrı yayın onayından
+  sonra genel kayıt açılışı değerlendirilir.
 
 ## 4. Geri dönüş
 
@@ -79,8 +96,10 @@ canlıya yükleme. cPanel geri dönüş özelliğinin kullanılabilirliği hosti
 - 301 sonrası geri dönüşte öncelik, doğrulanmış eski site içeriğini HTTPS www altında sunup
   www CORS ayarını korumaktır. Böylece önbelleğe alınmış yönlendirmeler de çalışır. Bu seçenek
   hosting staging'de denenmiş olmalı. Hedef veya önceki ayar belirsizse işlemi durdur.
-- Geri dönüşte yedek dosya özetlerini, readiness, canonical davranış, üç preflight, ana/yasal
-  sayfalar, iletişim bağlantıları, asset'ler ve checkout 503 sonucunu kontrol et.
+- Geri dönüşten önce ve sonra genel ingress'te kayıt, alias ve checkout için kapalı kapının
+  özel 503 yanıtını doğrula. Yedek dosya özetlerini, readiness'i, canonical davranışı, ana/yasal
+  sayfaları, iletişim bağlantılarını ve asset'leri kontrol et. Kapalı adayın sitemap ve prerender
+  çıktılarını yeniden doğrula. Başarılı TRIAL CORS preflight kontrolü kısıtlı staging'de kalır.
 
 ## 5. VET-8 test kanıtı
 
@@ -88,7 +107,7 @@ canlıya yükleme. cPanel geri dönüş özelliğinin kullanılabilirliği hosti
 | --- | --- | --- |
 | Apache 2.4, yerel HTTP/TLS | 19/19 | Redirect ve query koruması, /deneme doğrudan/yenileme, hazır yasal HTML, asset/sitemap, 404, ACME yolu, arşiv ve .htaccess dahil hash ile geri dönüş |
 | Spring CORS, canlı kaynak f6c68f1 | 33/33 | Önceki apex, hedef www ve geri dönüş. Üç TRIAL preflight ve private API; kimlik bilgisi ile origin sınırları |
-| Yerel mobil vitrin | Geçti | Ödeme kapalı derlemede CTA, /deneme ve yenileme; harici istekler engellendi |
+| Yerel vitrin | Geçti | Açık ve kapalı adaylarda mobil CTA, sitemap, içerik taşıyan HTML ve `/deneme`; ödeme kapalı |
 
 Apache provası için PowerShell 7 ve belirtilen resmî imajı kullan. Test geçici konteyneri yalnız
 loopback'e bağlar ve sentetik HTML ile geçici TLS sertifikası kullanır:

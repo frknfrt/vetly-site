@@ -2,7 +2,6 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080
 
 export class ApiError extends Error {
   status: number;
-  /** Sunucunun standart hata kodu (örn. TRIAL_CODE_INVALID); yoksa UNKNOWN_ERROR. */
   errorCode: string;
 
   constructor(message: string, status: number, errorCode = 'UNKNOWN_ERROR') {
@@ -12,10 +11,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    credentials: 'omit',
+    headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
   });
 
   const body = await response.json().catch(() => null);
@@ -28,7 +28,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const apiClient = {
-  get: <T>(path: string) => request<T>(path, { method: 'GET' }),
-  post: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'POST', body: data !== undefined ? JSON.stringify(data) : undefined }),
+  get: <T>(path: string, options?: Pick<RequestInit, 'cache' | 'signal'>) =>
+    request<T>(path, { method: 'GET', ...options }),
+  post: <T>(path: string, data?: unknown, signal?: AbortSignal) =>
+    request<T>(path, { method: 'POST', body: data !== undefined ? JSON.stringify(data) : undefined, signal }),
 };

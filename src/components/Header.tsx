@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 import logoMark from '../assets/logo-mark.png';
 
 export function Header() {
@@ -27,7 +28,7 @@ export function Header() {
                     </svg>
                     Giriş Yap
                 </a>
-                <Link to="/deneme" className="btn btn-primary btn-sm">14 Gün Ücretsiz Dene</Link>
+                {TRIAL_SIGNUP_ENABLED && <Link to="/deneme" className="btn btn-primary btn-sm">14 Gün Ücretsiz Dene</Link>}
             </div>
         </header>
     );
