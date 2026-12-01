@@ -2,7 +2,8 @@
 
 Bu kılavuz vitrinin hosting operatörü ve uygulama VPS operatörü içindir. Canlı değişiklik için ayrı
 onay gerekir. VET-9, VET-13 ve VET-14 kapanmadan kayıt CTA'sı, /deneme ve public TRIAL yayımlanmaz.
-Kamuya açık ücretli checkout kapalı kalır.
+Kamuya açık ücretli checkout kapalı kalır. VET-13C ile birlikte yapılan sürüm geçişinde
+[storefront ve backend kontrol listesi](docs/VET-8-LEGAL-INTEGRATION.md#coordinated-rollout-and-rollback-checklist) de uygulanır.
 
 ## 1. Mevcut hosting'i doğrula
 
@@ -37,10 +38,11 @@ canlıya yükleme. cPanel geri dönüş özelliğinin kullanılabilirliği hosti
 
    ```bash
    npm ci
-   VITE_SIGNUP_CHECKOUT_ENABLED=false npm run build
+   VITE_SIGNUP_CHECKOUT_ENABLED=false VITE_TRIAL_SIGNUP_ENABLED=false npm run build
    ```
 
-   PowerShell için önce `$env:VITE_SIGNUP_CHECKOUT_ENABLED = 'false'` ayarla, ardından
+   PowerShell için `$env:VITE_SIGNUP_CHECKOUT_ENABLED = 'false'` ve
+   `$env:VITE_TRIAL_SIGNUP_ENABLED = 'false'` ayarla, ardından
    `npm ci` ve `npm run build` çalıştır. Canlıda doğrulanmış prerender adımıyla çıktıyı üret.
    Mevcut yasal ve iletişim içeriğini, canonical meta, sitemap ve robots.txt'yi karşılaştır.
    Yeni adayda ödeme düğmesinin görünmediğini kontrol et.
