@@ -14,7 +14,7 @@ export function TrialCta() {
             <>
               <span className="eyebrow">Hemen Başlayın</span>
               <h2>Vetly'yi 14 gün ücretsiz deneyin</h2>
-              <p className="cta-sub">Kredi kartı gerekmez. Formu doldurun, telefonunuzu doğrulayın ve panelinize girin.</p>
+              <p className="cta-sub">Kredi kartı gerekmez. Telefonunuzu doğrulayıp başvurunuzu gönderin. Deneme, hesabınız onayla açıldığında başlar.</p>
               <p><Link to="/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</Link></p>
             </>
           ) : <h2>Vetly hakkında bilgi alın</h2>}

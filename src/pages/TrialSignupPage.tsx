@@ -44,12 +44,12 @@ export function TrialSignupPage() {
   usePageMeta({
     title: TRIAL_SIGNUP_ENABLED ? '14 Gün Ücretsiz Deneyin | Vetly' : 'Deneme Kaydı | Vetly',
     description: TRIAL_SIGNUP_ENABLED
-      ? 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; formu doldurun, telefonunuzu doğrulayın, hemen başlayın.'
+      ? 'Vetly veteriner klinik yönetim yazılımını 14 gün ücretsiz deneyin. Kredi kartı gerekmez; telefonunuzu doğrulayın ve başvurunuzu incelemeye gönderin.'
       : unavailableMessage,
     path: '/deneme',
   });
 
-  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [step, setStep] = useState<'form' | 'code' | 'pending' | 'unavailable'>('form');
   const [action, setAction] = useState<'start' | 'resend' | 'verify' | null>(null);
   const actionLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +144,12 @@ export function TrialSignupPage() {
     }
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
+    const profession = field('profession');
+    if (profession !== 'VETERINARIAN' && profession !== 'AUTHORIZED_CLINIC_STAFF') {
+      setError('Başvuru için geçerli bir meslek beyanı seçin.');
+      return;
+    }
+    const chamberNumber = field('chamberRegistrationNo');
     const password = String(data.get('password') ?? '');
     if (password !== String(data.get('passwordRepeat') ?? '')) {
       setError('Şifreler birbiriyle aynı olmalı.');
@@ -151,7 +157,8 @@ export function TrialSignupPage() {
     }
     const payload: Omit<TrialSignupPayload, 'submissionId'> = {
       fullName: field('fullName'), phone: field('phone'), email: field('email'),
-      clinicName: field('clinicName'), city: field('city'), chamberRegistrationNo: field('chamberRegistrationNo'),
+      clinicName: field('clinicName'), city: field('city'), profession,
+      ...(chamberNumber ? { chamberRegistrationNo: chamberNumber } : {}),
       password, legal,
     };
 
@@ -174,8 +181,13 @@ export function TrialSignupPage() {
     event.preventDefault();
     if (!requestId || !/^\d{6}$/.test(code)) return;
     void submit('verify', async () => {
-      const login = await trialSignupApi.verify({ requestId, code });
-      window.location.assign(login);
+      const result = await trialSignupApi.verify({ requestId, code });
+      attempt.current = null;
+      setRequestId(null);
+      setPhone('');
+      setCode('');
+      setResendIn(0);
+      setStep(result === 'PENDING_APPROVAL' ? 'pending' : 'unavailable');
     });
   }
 
@@ -207,7 +219,7 @@ export function TrialSignupPage() {
             <>
               <span className="eyebrow">14 Gün Ücretsiz</span>
               <h1>Vetly'yi kendi kliniğinizde deneyin</h1>
-              <p className="updated">Kredi kartı gerekmez. Deneme boyunca tüm modüller açıktır.</p>
+              <p className="updated">Kredi kartı gerekmez. 14 günlük deneme, başvurunuz onaylanıp hesabınız açıldığında başlar.</p>
             </>
           ) : <h1>Deneme kaydı</h1>}
         </section>
@@ -227,10 +239,19 @@ export function TrialSignupPage() {
               )}
             </div>
           )}
-          {/* Form stays mounted while verification or an availability check runs. */}
-          {TRIAL_SIGNUP_ENABLED && <div hidden={step !== 'form' || availability !== 'ready'}>
+          {/* Keep inputs during OTP and catalog recovery, then unmount the form. */}
+          {TRIAL_SIGNUP_ENABLED && (step === 'form' || step === 'code') && <div hidden={step !== 'form' || availability !== 'ready'}>
             <form className="trial-form" onSubmit={handleStart}>
               <fieldset className="trial-fields" disabled={submitting || availability !== 'ready'}>
+              <div className="trial-field">
+                <label htmlFor="trial-profession">Meslek beyanı</label>
+                <select id="trial-profession" name="profession" aria-describedby="trial-profession-description" required defaultValue="">
+                  <option value="" disabled>Mesleğinizi seçin</option>
+                  <option value="VETERINARIAN">Veteriner hekim</option>
+                  <option value="AUTHORIZED_CLINIC_STAFF">Yetkili klinik çalışanı veya asistan</option>
+                </select>
+                <small id="trial-profession-description">Başvuru için klinik adına yetkili olmanız gerekir. Beyanınız incelemede doğrulanır.</small>
+              </div>
               <div className="trial-row">
                 <label className="trial-field">
                   <span>Ad Soyad</span>
@@ -262,8 +283,8 @@ export function TrialSignupPage() {
                   </select>
                 </label>
                 <label className="trial-field">
-                  <span>Veteriner Hekimler Odası Sicil No</span>
-                  <input type="text" name="chamberRegistrationNo" required maxLength={30} />
+                  <span>Veteriner Hekimler Odası Sicil No (isteğe bağlı)</span>
+                  <input type="text" name="chamberRegistrationNo" maxLength={30} />
                 </label>
               </div>
               <div className="trial-row">
@@ -320,7 +341,7 @@ export function TrialSignupPage() {
               {notice && !error && <p className="trial-status success" role="status">{notice}</p>}
 
               <button type="submit" className="btn btn-primary btn-block" disabled={submitting || code.length !== 6}>
-                {action === 'verify' ? 'Kod doğrulanıyor...' : 'Doğrula ve Denemeyi Başlat'}
+                {action === 'verify' ? 'Kod doğrulanıyor...' : 'Doğrula ve Başvuruyu Gönder'}
               </button>
 
               <div className="trial-code-actions">
@@ -332,6 +353,22 @@ export function TrialSignupPage() {
                 </button>
               </div>
             </form>
+          )}
+          {(step === 'pending' || step === 'unavailable') && (
+            <div className="trial-form" role="status">
+              {step === 'pending' ? (
+                <>
+                  <h2>Başvurunuz incelemede</h2>
+                  <p>Hesabınız onaydan sonra açılır ve 14 günlük denemeniz o gün başlar.</p>
+                </>
+              ) : (
+                <>
+                  <h2>Bu doğrulama isteği artık kullanılamıyor</h2>
+                  <p>Mevcut hesabınız varsa <a href={PANEL_LOGIN_URL}>giriş yapın</a>. Başvurunuzla ilgili sorular için bize yazın.</p>
+                </>
+              )}
+              <p><a href="mailto:info@vetly.com.tr">info@vetly.com.tr</a></p>
+            </div>
           )}
         </section>
 

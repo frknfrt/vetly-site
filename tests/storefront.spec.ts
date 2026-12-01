@@ -15,11 +15,6 @@ test.beforeAll(() => fixture.start());
 test.afterAll(() => fixture.stop());
 test.beforeEach(() => fixture.reset());
 
-async function interceptPanelLogin(page: Page) {
-  await page.route((url) => url.origin === panelOrigin && url.pathname === '/login', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<h1>Synthetic login destination</h1>' }));
-}
-
 async function openTrial(page: Page) {
   await page.goto('/deneme');
   await expect(page.getByRole('button', { name: 'Doğrulama Kodu Gönder' })).toBeVisible();
@@ -27,10 +22,11 @@ async function openTrial(page: Page) {
 }
 
 async function fillForm(page: Page) {
+  await page.getByRole('combobox', { name: 'Meslek beyanı' }).selectOption('VETERINARIAN');
   await page.getByLabel('Ad Soyad').fill('Sentetik Kullanıcı');
   await page.getByLabel('Cep Telefonu').fill('05550000000');
   await page.getByLabel('E-posta', { exact: true }).fill('fixture@example.test');
-  await page.getByLabel('Klinik Adı').fill('Sentetik Klinik');
+  await page.getByRole('textbox', { name: 'Klinik Adı', exact: true }).fill('Sentetik Klinik');
   await page.locator('select[name="city"]').selectOption('İstanbul');
   await page.getByLabel('Veteriner Hekimler Odası Sicil No').fill('FIXTURE-001');
   await page.locator('input[name="password"]').fill('TestOnly!2026');
@@ -52,7 +48,7 @@ async function beginTrial(page: Page) {
 
 async function submitOtp(page: Page) {
   await page.getByLabel('Doğrulama Kodu').fill('123456');
-  await page.getByRole('button', { name: 'Doğrula ve Denemeyi Başlat' }).click();
+  await page.getByRole('button', { name: 'Doğrula ve Başvuruyu Gönder' }).click();
 }
 
 test('published document versions and required actions are separate and anonymous', async ({ page, context }) => {
@@ -124,6 +120,7 @@ test('an absent optional marketing document still allows trial', async ({ page }
 
 for (const [label, status, body] of [
   ['old backend', 404, { errorCode: 'NOT_FOUND' }],
+  ['VET-13C backend without approval capability', 200, { ...catalog(), signupMode: undefined }],
   ['unapproved catalog', 503, { errorCode: 'TRIAL_LEGAL_UNAVAILABLE' }],
   ['maintenance gate', 503, 'VETLY_TRIAL_GATE_CLOSED_FINAL_HOP'],
   ['empty catalog', 200, { required: [], optionalMarketing: null }],
@@ -172,7 +169,7 @@ test('legal conflict refreshes affected choices, preserves inputs and restarts o
   fixture.reply(verify, { status: 409, body: { errorCode: 'LEGAL_DOCUMENTS_CHANGED' } });
   await submitOtp(page);
   await expect(page.getByRole('status').filter({ hasText: 'Kayıt belgeleri güncellendi' })).toBeVisible();
-  await expect(page.getByLabel('Klinik Adı')).toHaveValue('Sentetik Klinik');
+  await expect(page.getByRole('textbox', { name: 'Klinik Adı', exact: true })).toHaveValue('Sentetik Klinik');
   await expect(page.getByRole('checkbox', { name: /Kullanıcı ve Hizmet Sözleşmesi belgesini/ })).not.toBeChecked();
   await expect(page.getByRole('checkbox', { name: /Ücretsiz Deneme Koşulları belgesini/ })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: /^SMS ile/ })).toBeChecked();
@@ -280,13 +277,12 @@ for (const failure of ['network failure', 'timeout', 'gateway 502', 'malformed s
   });
 }
 
-test('OTP handles invalid, expired and throttled requests before generic login', async ({ page }) => {
-  await interceptPanelLogin(page);
+test('OTP handles invalid, expired and throttled requests before generic unavailable state', async ({ page }) => {
   await beginTrial(page);
   fixture.reply(verify,
     { status: 422, body: { errorCode: 'TRIAL_CODE_INVALID', message: 'fixture@example.test' } },
     { status: 422, body: { errorCode: 'TRIAL_CODE_EXPIRED' } },
-    { status: 200, body: { loginUrl: panelOrigin + '/login' } },
+    { status: 200, body: { status: 'UNAVAILABLE' } },
   );
   await submitOtp(page);
   await expect(page.getByRole('alert')).toHaveText('Doğrulama kodu geçersiz. Kodu kontrol edin.');
@@ -300,15 +296,58 @@ test('OTP handles invalid, expired and throttled requests before generic login',
   await expect(page.getByRole('status').filter({ hasText: 'Yeni kod gönderildi.' })).toBeVisible();
   expect(fixture.requests('POST', resend).map((r) => r.body)).toEqual([{ requestId }, { requestId }]);
   await submitOtp(page);
-  await expect(page).toHaveURL(panelOrigin + '/login');
+  await expect(page.getByRole('heading', { name: 'Bu doğrulama isteği artık kullanılamıyor' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'giriş yapın' })).toHaveAttribute('href', panelOrigin + '/login');
+  await expect(page).toHaveURL(siteOrigin + '/deneme');
   expect(fixture.requests('POST', verify)[2].body).toEqual({ requestId, code: '123456' });
 });
 
-test('first-time verification uses the welcome marker without including personal data', async ({ page }) => {
-  await interceptPanelLogin(page);
-  await beginTrial(page);
+test('verified clinic staff can apply without chamber number and wait for approval', async ({ page }) => {
+  await openTrial(page);
+  await fillForm(page);
+  await acceptRequired(page);
+  const profession = page.locator('select[name="profession"]');
+  await expect(profession.locator('option')).toHaveText([
+    'Mesleğinizi seçin', 'Veteriner hekim', 'Yetkili klinik çalışanı veya asistan',
+  ]);
+  await profession.selectOption('AUTHORIZED_CLINIC_STAFF');
+  await page.locator('input[name="chamberRegistrationNo"]').clear();
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Doğrulama Kodu Gönder' }).click();
+  await expect(page.getByRole('heading', { name: 'Telefonunuzu doğrulayın' })).toBeVisible();
+  const [submission] = fixture.requests('POST', start);
+  expect(submission.body.profession).toBe('AUTHORIZED_CLINIC_STAFF');
+  expect(submission.body).not.toHaveProperty('chamberRegistrationNo');
   await submitOtp(page);
-  await expect(page).toHaveURL(panelOrigin + '/login?deneme=1');
+  await expect(page.getByRole('heading', { name: 'Başvurunuz incelemede' })).toBeVisible();
+  await expect(page.getByRole('status').getByText('Hesabınız onaydan sonra açılır', { exact: false })).toBeVisible();
+  await expect(page).toHaveURL(siteOrigin + '/deneme');
+  await expect(page.locator('input[name="password"], input[name="code"]')).toHaveCount(0);
+  expect(fixture.requests('POST', resend)).toHaveLength(0);
+});
+
+test('a missing or injected profession cannot start a trial application', async ({ page, request }) => {
+  await openTrial(page);
+  await fillForm(page);
+  await acceptRequired(page);
+  await page.locator('select[name="profession"]').evaluate((element) => {
+    (element as HTMLSelectElement).selectedIndex = 0;
+  });
+  await page.getByRole('button', { name: 'Doğrulama Kodu Gönder' }).click();
+  expect(fixture.requests('POST', start)).toHaveLength(0);
+  const blocked = await request.post(apiOrigin + start, {
+    data: { submissionId: 'synthetic', legal: {}, profession: 'STUDENT' },
+  });
+  expect(blocked.status()).toBe(400);
+  expect(fixture.otpOperations()).toBe(0);
+});
+
+test('an old verification response cannot redirect to the clinic login', async ({ page }) => {
+  await beginTrial(page);
+  fixture.reply(verify, { status: 200, body: { loginUrl: panelOrigin + '/login?deneme=1' } });
+  await submitOtp(page);
+  await expect(page.getByRole('alert')).toContainText('Bağlantınızı kontrol');
+  await expect(page).toHaveURL(siteOrigin + '/deneme');
 });
 
 test('OTP submission stops if the deployment gate closes mid-flow', async ({ page }) => {

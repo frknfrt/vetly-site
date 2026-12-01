@@ -11,4 +11,4 @@ MyVet `3459a54e0597e3d06f1b378cbf6aab57b358a7a0` requires `chamberRegistrationNo
 - Agree on the public API behavior with the product owner. Deploy and verify the compatible backend under the closed signup gate first. In a separate storefront release, make the field optional and omit it if the customer leaves it blank.
 - If either side rolls back, close signup first and restore a compatible pair. Include cases for a pending OTP, supplied and absent values, historical records, and no substitution of user data.
 
-Status: prepared for backend triage. The storefront keeps the current field required until the compatible backend is available.
+Status: superseded by VET-20. The storefront omits empty values only for a backend that declares the admin approval flow. Older backends stay unavailable to this storefront build.

@@ -36,7 +36,7 @@ export function Faq() {
             </details>
             {TRIAL_SIGNUP_ENABLED && <details className="faq-item reveal">
               <summary className="faq-question">Ücretsiz deneme nasıl işliyor?<span className="plus">+</span></summary>
-              <div className="faq-answer"><Link to="/deneme">Deneme formunu</Link> doldurup telefonunuza gelen kodu girdiğinizde 14 günlük denemeniz başlar; kredi kartı gerekmez ve tüm modüller açıktır. Süre bitince panel kapanır, girdiğiniz veriler silinmez; üyelik için bizimle iletişime geçmeniz yeterli.</div>
+              <div className="faq-answer"><Link to="/deneme">Deneme formunu</Link> doldurup telefonunuzu doğrulayın. 14 günlük denemeniz, başvurunuz incelenip hesabınız açıldığında başlar; kredi kartı gerekmez ve tüm modüller açıktır. Süre bitince panel kapanır, girdiğiniz veriler silinmez; üyelik için bizimle iletişime geçmeniz yeterli.</div>
             </details>}
           </div>
         </div>
