@@ -495,11 +495,18 @@ test('the default release build keeps both trial and paid checkout closed', asyn
   expect(fixture.requests('POST', '/api/v1/public/signup/checkout')).toHaveLength(0);
   await expect(page.locator('a[href="/deneme"]')).toHaveCount(0);
   await expect(page.locator('header').getByRole('link', { name: 'Giriş Yap' })).toBeVisible();
-  await expect(page.locator('#iletisim').getByRole('heading', { name: 'Vetly hakkında bilgi alın' })).toBeVisible();
+  for (const section of ['.hero', '#iletisim']) {
+    await expect(page.locator(section).getByRole('link', { name: '14 Gün Ücretsiz Deneyin' }))
+      .toHaveAttribute('href', 'https://uygulama.vetly.com.tr/deneme');
+  }
   await expect(page.locator('#fiyatlandirma').getByRole('button', { name: 'İletişime geçin' })).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.mobile-sticky-cta').getByRole('link', { name: 'İletişime geçin' })).toHaveAttribute('href', '#iletisim');
   await expect(page.locator('footer').getByRole('link', { name: 'Gizlilik Politikası' })).toBeVisible();
+  await expect(page.locator('footer').getByRole('link', { name: 'Instagram' }))
+    .toHaveAttribute('href', 'https://www.instagram.com/vetly.tr/');
+  await expect(page.locator('footer').getByRole('link', { name: 'Zora Yazılım' }))
+    .toHaveAttribute('href', 'https://zorayazilim.com/');
 });
 
 test('cookie reject, accept, withdrawal and font loading stay first-party', async ({ page, context }) => {
@@ -577,8 +584,12 @@ test('public routes preserve canonical URL, sitemap, robots and content-bearing 
 
 test('the enabled build keeps desktop and mobile trial links, prerendered links and the sitemap entry', async ({ page, request, browser }, info) => {
   await page.goto(siteOrigin + '/');
-  for (const section of ['header', '.hero', '#iletisim', 'footer']) {
+  for (const section of ['header', 'footer']) {
     await expect(page.locator(section).getByRole('link', { name: /14 Gün Ücretsiz/ })).toHaveAttribute('href', '/deneme');
+  }
+  for (const section of ['.hero', '#iletisim']) {
+    await expect(page.locator(section).getByRole('link', { name: '14 Gün Ücretsiz Deneyin' }))
+      .toHaveAttribute('href', 'https://uygulama.vetly.com.tr/deneme');
   }
   await expect(page.locator('form input[name="adminEmail"]')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });

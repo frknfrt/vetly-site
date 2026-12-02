@@ -1,5 +1,4 @@
-import { Link } from 'react-router-dom';
-import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
+import { TRIAL_SIGNUP_URL } from '../config/trialSignup';
 
 /**
  * Online ödeme kapalıyken ödeme formunun yerini alır. Aynı "iletisim" kimliğini taşır: fiyat kartları ve
@@ -10,16 +9,11 @@ export function TrialCta() {
     <section className="section cta-band reveal" id="iletisim">
       <div className="wrap">
         <div>
-          {TRIAL_SIGNUP_ENABLED ? (
-            <>
-              <span className="eyebrow">Hemen Başlayın</span>
-              <h2>Vetly'yi 14 gün ücretsiz deneyin</h2>
-              <p className="cta-sub">Kredi kartı gerekmez. Telefonunuzu doğrulayıp başvurunuzu gönderin. Deneme, hesabınız onayla açıldığında başlar.</p>
-              <p><Link to="/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</Link></p>
-            </>
-          ) : <h2>Vetly hakkında bilgi alın</h2>}
+          <h2>Vetly’yi kliniğinizde deneyin</h2>
+          <p className="cta-sub">Randevudan muayeneye, kliniğinizin günlük işlerini tek panelde yönetmeyi keşfedin.</p>
+          <p><a href={TRIAL_SIGNUP_URL} className="btn btn-primary">14 Gün Ücretsiz Deneyin</a></p>
           <p className="cta-fineprint">
-            Online ödeme şu an kullanıma açık değil. Paket ve üyelik için{' '}
+            Paket ve üyelik hakkında bilgi almak için{' '}
             <a href="mailto:info@vetly.com.tr?subject=Vetly%20%C3%BCyelik">info@vetly.com.tr</a> adresine yazın ya da{' '}
             <a href="tel:+905531656132">+90 553 165 61 32</a> numarasını arayın.
           </p>

@@ -29,6 +29,7 @@ export function Footer() {
           <div className="footer-col">
             <h4>İletişim</h4>
             <a href="mailto:info@vetly.com.tr">info@vetly.com.tr</a>
+            <a href="https://www.instagram.com/vetly.tr/">Instagram <span aria-hidden="true">↗</span></a>
             {/* REVIZE (2026-11-01, canli QA bulgusu): bu link #iletisim'e, yani
                 ContactCta'daki ODEME/KAYIT formuna gidiyor -- gercek bir "bize
                 soru sorun" formu DEGIL. Eskiden "Iletisim Formu" diye etiketliydi,
@@ -47,6 +48,7 @@ export function Footer() {
       </div>
       <div className="wrap footer-bottom">
         <span>© 2026 Vetly. Tüm hakları saklıdır.</span>
+        <span>Geliştiren <a className="footer-credit" href="https://zorayazilim.com/"><strong>Zora Yazılım</strong> <span aria-hidden="true">↗</span></a></span>
       </div>
     </footer>
   );

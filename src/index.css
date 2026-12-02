@@ -165,6 +165,14 @@ a:focus-visible, button:focus-visible, .btn:focus-visible {
   max-width: 48ch;
 }
 .hero-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 32px; }
+.hero-trial-arrow { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-trial-arrow { animation: hero-trial-arrow 650ms ease-in-out 400ms both; }
+  @keyframes hero-trial-arrow {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(4px); }
+  }
+}
 .hero-note { margin-top: 18px; font-size: 13.5px; color: var(--color-text-muted); }
 
 .trust-strip {
@@ -393,13 +401,19 @@ a:focus-visible, button:focus-visible, .btn:focus-visible {
 .faq-answer a { text-decoration: underline; text-underline-offset: 2px; }
 
 /* whatsapp floating button */
+.wa-float, .mobile-cta-wa {
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-full); color: #fff; background: #10834d;
+  transition: background .15s ease;
+}
+.wa-float:hover, .mobile-cta-wa:hover { background: #087448; }
+.wa-float:focus-visible, .mobile-cta-wa:focus-visible { outline: 2px solid #10834d; outline-offset: 3px; }
 .wa-float {
   position: fixed; right: 24px; bottom: 24px; z-index: 40;
-  width: 58px; height: 58px; border-radius: 50%; background: #25D366;
-  display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-lg);
-  transition: transform .15s ease;
+  min-height: 48px; padding: 0 17px 0 13px; gap: 8px;
+  font-size: 14px; font-weight: 700;
+  box-shadow: var(--shadow-lg);
 }
-.wa-float:hover { transform: scale(1.06); }
 
 /* mobile sticky cta bar */
 .mobile-sticky-cta {
@@ -409,8 +423,7 @@ a:focus-visible, button:focus-visible, .btn:focus-visible {
   box-shadow: 0 -6px 18px rgba(24,15,36,.08);
 }
 .mobile-cta-wa {
-  flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; background: #25D366; color: #ffffff;
-  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; width: 44px; height: 44px;
 }
 
 /* cookie banner */
@@ -468,6 +481,8 @@ footer { background: var(--color-cream); padding: 48px 24px 32px; border-top: 1p
 .footer-col a { display: block; font-size: 14.5px; color: var(--color-text-ink); font-weight: 600; margin-bottom: 10px; }
 .footer-col a:hover { color: var(--color-brand-500); }
 .footer-bottom { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--color-border); font-size: 13.5px; color: var(--color-text-muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.footer-credit { color: var(--color-brand-700); }
+.footer-credit:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* legal pages */
 .legal-body a { text-decoration: underline; text-underline-offset: 2px; }
