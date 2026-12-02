@@ -263,7 +263,24 @@ a:focus-visible, button:focus-visible, .btn:focus-visible {
 
 /* pricing */
 .pricing { background: var(--color-paper); }
-.pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; align-items: stretch; max-width: 980px; margin: 0 auto; }
+.pricing-period {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 8px;
+  margin: 0 auto clamp(34px, 5vw, 52px);
+}
+.pricing-period .btn {
+  min-height: 44px;
+  min-width: 96px;
+  justify-content: center;
+  border: 1.5px solid var(--color-border);
+  transition: none;
+}
+.pricing-period .btn[aria-pressed="true"] { border-color: transparent; }
+.pricing-period .btn-ghost:hover { border-color: var(--color-brand-500); }
+.pricing-period .btn:hover { transform: none; }
+.pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 36px 24px; align-items: stretch; max-width: 980px; margin: 0 auto; }
 .price-card {
   background: var(--color-cream); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg);
   padding: 32px 28px; display: flex; flex-direction: column; gap: 22px; position: relative;
@@ -279,10 +296,22 @@ a:focus-visible, button:focus-visible, .btn:focus-visible {
 }
 .price-plan-name { font-family: var(--font-heading); font-size: 19px; font-weight: 800; }
 .price-plan-desc { font-size: 14px; color: var(--color-text-muted); margin-top: 6px; line-height: 1.5; }
-.price-amount { display: flex; align-items: baseline; gap: 6px; }
+.price-amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .price-amount .num { font-family: var(--font-heading); font-size: 36px; font-weight: 800; }
 .price-amount .unit { font-size: 14px; color: var(--color-text-muted); font-weight: 600; }
 .price-annual { margin: 6px 0 0; font-size: 13px; color: var(--color-text-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .pricing-period .btn {
+    transition: background-color 420ms ease, color 420ms ease, border-color 420ms ease, box-shadow 420ms ease;
+  }
+  .price-amount,
+  .price-annual { animation: pricing-period-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+
+@keyframes pricing-period-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .price-annual strong { color: var(--color-text-ink); font-weight: 700; }
 .price-save { color: var(--color-success-700); font-weight: 700; }
 .price-feature-list { display: flex; flex-direction: column; gap: 11px; flex: 1; }

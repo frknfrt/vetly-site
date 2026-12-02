@@ -69,7 +69,7 @@ export function Pricing({ onSelectPlan, billingPeriod, onBillingPeriodChange }: 
           <p>Kliniğinize uygun paketi ve ödeme dönemini seçin. Fiyatlara KDV dahildir.</p>
         </div>
 
-        <div className="pricing-footnote" role="group" aria-label="Ödeme dönemi">
+        <div className="pricing-period" role="group" aria-label="Ödeme dönemi">
           <button type="button" className={billingPeriod === 'MONTHLY' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
             aria-pressed={billingPeriod === 'MONTHLY'} onClick={() => onBillingPeriodChange('MONTHLY')}>
             Aylık
@@ -106,7 +106,7 @@ export function Pricing({ onSelectPlan, billingPeriod, onBillingPeriodChange }: 
                   {plan.description && <p className="price-plan-desc">{plan.description}</p>}
                 </div>
                 <div>
-                  <div className="price-amount">
+                  <div className="price-amount" key={billingPeriod}>
                     <span className="num">{price == null ? '—' : price.toLocaleString('tr-TR')}</span>
                     {price != null && <span className="unit">₺ / {billingPeriod === 'ANNUAL' ? 'yıl' : 'ay'}</span>}
                   </div>
