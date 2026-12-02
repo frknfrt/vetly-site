@@ -27,6 +27,14 @@ export interface CheckoutSession {
   checkoutFormUrl: string;
 }
 
+/** Ödemeyi yapan kişinin ek bilgileri. Ad-soyad, e-posta ve telefon kayıt formundan alınır; kimlik numarası saklanmaz. */
+export interface SignupBuyer {
+  identityNumber: string;
+  address: string;
+  city: string;
+  zipCode?: string;
+}
+
 export interface SignupCheckoutPayload {
   clinicName: string;
   adminFullName: string;
@@ -36,6 +44,7 @@ export interface SignupCheckoutPayload {
   billingPeriod: BillingPeriod;
   planVersionId?: string;
   couponCode?: string;
+  buyer: SignupBuyer;
 }
 
 export const signupApi = {
