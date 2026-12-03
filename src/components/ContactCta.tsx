@@ -39,21 +39,31 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
     setError(null);
 
     try {
-      const phone = String(formData.get('phone') || '');
       const couponCode = String(formData.get('couponCode') || '');
       const session = await signupApi.initiateCheckout({
         clinicName: String(formData.get('clinicName') || ''),
         adminFullName: String(formData.get('adminFullName') || ''),
         adminEmail: String(formData.get('adminEmail') || ''),
-        phone: phone === '' ? undefined : phone,
+        phone: String(formData.get('phone') || ''),
         planCode,
         billingPeriod,
         planVersionId: selectedPlan?.planVersionId,
         couponCode: couponCode === '' ? undefined : couponCode,
+        // Kimlik numarası yalnız bu istekte gider; durumda, depoda ya da günlükte tutulmaz.
+        buyer: {
+          identityNumber: String(formData.get('identityNumber') || '').trim(),
+          address: String(formData.get('address') || '').trim(),
+          city: String(formData.get('city') || '').trim(),
+          zipCode: String(formData.get('zipCode') || '').trim() || undefined,
+        },
       });
       window.location.href = session.checkoutFormUrl;
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Bir şeyler ters gitti, lütfen tekrar deneyin.');
+      if (err instanceof ApiError && err.errorCode === 'BUYER_PROFILE_INVALID') {
+        setError('Ödeme için kişi bilgileriniz eksik ya da geçersiz. Ad soyad, T.C. kimlik no, cep telefonu, adres ve ili kontrol edin.');
+      } else {
+        setError(err instanceof ApiError ? err.message : 'Bir şeyler ters gitti, lütfen tekrar deneyin.');
+      }
       setStatus('idle');
     }
   }
@@ -75,7 +85,18 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
               </div>
               <div className="form-row">
                 <input type="email" name="adminEmail" placeholder="E-posta" required />
-                <input type="tel" name="phone" placeholder="Telefon (opsiyonel)" />
+                <input type="tel" name="phone" placeholder="Cep telefonu" autoComplete="tel" required />
+              </div>
+              <div className="form-row">
+                <input
+                  type="text" name="identityNumber" placeholder="T.C. kimlik numarası (ödeme için, saklanmaz)"
+                  inputMode="numeric" pattern="[1-9][0-9]{10}" maxLength={11} autoComplete="off" required
+                />
+                <input type="text" name="city" placeholder="İl" autoComplete="address-level1" required />
+              </div>
+              <div className="form-row">
+                <input type="text" name="address" placeholder="Adres" autoComplete="street-address" minLength={10} required />
+                <input type="text" name="zipCode" placeholder="Posta kodu (opsiyonel)" inputMode="numeric" maxLength={5} autoComplete="postal-code" />
               </div>
               {showCoupon ? (
                   <div className="form-row">
