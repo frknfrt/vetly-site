@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 export const siteOrigin = 'http://127.0.0.1:4173';
 export const closedOrigin = 'http://127.0.0.1:4175';
+export const paidOrigin = 'http://127.0.0.1:4176';
 export const panelOrigin = 'https://uygulama.vetly.com.tr';
 export const apiOrigin = 'http://127.0.0.1:4174';
 export const trialPath = '/api/v1/public/signup/trial';
@@ -25,6 +26,10 @@ export const notice = doc('KVKK_PRIVACY_NOTICE', 3);
 export const dpa = doc('DATA_PROCESSING_AGREEMENT', 4);
 export const marketing = doc('COMMERCIAL_COMMUNICATION_CONSENT', 5);
 export const newAgreement = doc('USER_SERVICE_AGREEMENT', 6, 'fixture-2');
+// Ucretli satin alma belgeleri sentetiktir; hukuki metin degildir.
+export const salesAgreement = doc('SUBSCRIPTION_SALES_AGREEMENT', 7);
+export const refundPolicy = doc('CANCELLATION_REFUND_POLICY', 8);
+export const newSalesAgreement = doc('SUBSCRIPTION_SALES_AGREEMENT', 9, 'fixture-2');
 
 export function catalog(withDpa = false, contract = agreement, marketingDocument: ReturnType<typeof doc> | null = marketing) {
   return {
@@ -73,7 +78,7 @@ export function createTrialFixture() {
     const method = request.method ?? '';
     const path = request.url ?? '';
     const origin = request.headers.origin;
-    if (origin === siteOrigin || origin === closedOrigin) response.setHeader('Access-Control-Allow-Origin', origin);
+    if (origin === siteOrigin || origin === closedOrigin || origin === paidOrigin) response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
     response.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
     response.setHeader('Access-Control-Allow-Headers', 'Content-Type');

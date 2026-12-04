@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { PaidLegalSelection } from '../lib/paidLegalDocuments';
 
 export type BillingPeriod = 'MONTHLY' | 'ANNUAL';
 
@@ -45,6 +46,8 @@ export interface SignupCheckoutPayload {
   planVersionId?: string;
   couponCode?: string;
   buyer: SignupBuyer;
+  /** Onaylanan zorunlu belge sürümleri; eksik ya da eskiyse sunucu ödemeyi başlatmaz. */
+  legal: PaidLegalSelection;
 }
 
 export const signupApi = {

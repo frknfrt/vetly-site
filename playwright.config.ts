@@ -30,5 +30,12 @@ export default defineConfig({
       url: 'http://127.0.0.1:4175',
       reuseExistingServer: false,
     },
+    {
+      // Odemenin acik oldugu derleme: belge onayi olmadan odeme baslatilamadigini sinar.
+      command: 'npx vite build --outDir dist-e2e-paid && npx vite preview --outDir dist-e2e-paid --host 127.0.0.1 --port 4176 --strictPort',
+      env: { VITE_API_BASE_URL: api, VITE_SIGNUP_CHECKOUT_ENABLED: 'true' },
+      url: 'http://127.0.0.1:4176',
+      reuseExistingServer: false,
+    },
   ],
 });
