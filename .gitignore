@@ -12,6 +12,7 @@ dist
 dist-ssr
 dist-e2e
 dist-e2e-closed
+dist-e2e-paid
 playwright-report
 test-results
 *.local

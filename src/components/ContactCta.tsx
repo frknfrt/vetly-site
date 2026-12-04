@@ -1,8 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
+import { LEGAL_DOCUMENTS_CHANGED, paidLegalApi } from '../api/paidLegalApi';
+import { toPaidLegalSelection, type PaidLegalDocuments } from '../lib/paidLegalDocuments';
+import { PaidLegalFields } from './PaidLegalFields';
 import { signupApi, type BillingPeriod, type SignupPlan } from '../api/signupApi';
 
 type FormStatus = 'idle' | 'submitting';
+type LegalState = { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; documents: PaidLegalDocuments };
 
 interface ContactCtaProps {
   selectedPlan: SignupPlan | null;
@@ -19,6 +23,23 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
   const [status, setStatus] = useState<FormStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [showCoupon, setShowCoupon] = useState(false);
+  const [legal, setLegal] = useState<LegalState>({ status: 'loading' });
+  const [accepted, setAccepted] = useState<string[]>([]);
+  const [legalAttempt, setLegalAttempt] = useState(0);
+
+  // Zorunlu belgeler ve sürümleri sunucudan gelir. Alınamazsa ya da yanıt beklenmedikse ödeme başlatılamaz (kapalı başarısız).
+  // Belgeler yenilendiğinde önceki onay geçersizdir: müşteri yeni sürümleri yeniden onaylamadan ödeme başlatılamaz.
+  useEffect(() => {
+    const controller = new AbortController();
+    setLegal({ status: 'loading' });
+    setAccepted([]);
+    paidLegalApi.documents(controller.signal)
+      .then((documents) => setLegal({ status: 'ready', documents }))
+      .catch(() => { if (!controller.signal.aborted) setLegal({ status: 'unavailable' }); });
+    return () => controller.abort();
+  }, [legalAttempt]);
+
+  const legalSelection = toPaidLegalSelection(legal.status === 'ready' ? legal.documents : null, accepted);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,6 +53,11 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
 
     if (selectedPrice == null) {
       setError('Bu paket için seçtiğiniz ödeme dönemi kullanılamıyor.');
+      return;
+    }
+
+    if (!legalSelection) {
+      setError('Devam etmek için satın alma belgelerini okuyup onaylayın.');
       return;
     }
 
@@ -56,10 +82,18 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
           city: String(formData.get('city') || '').trim(),
           zipCode: String(formData.get('zipCode') || '').trim() || undefined,
         },
+        legal: legalSelection,
       });
       window.location.href = session.checkoutFormUrl;
     } catch (err) {
-      if (err instanceof ApiError && err.errorCode === 'BUYER_PROFILE_INVALID') {
+      if (err instanceof ApiError && err.errorCode === LEGAL_DOCUMENTS_CHANGED) {
+        // Ödeme tekrarlanmaz: belgeler yenilenir ve müşteri güncel sürümleri açıkça yeniden onaylar.
+        setError('Satın alma belgeleri güncellendi. Güncel belgeleri okuyup yeniden onaylamadan ödeme başlatılamaz.');
+        setLegalAttempt((attempt) => attempt + 1);
+      } else if (err instanceof ApiError && err.errorCode === 'PAID_CHECKOUT_LEGAL_UNAVAILABLE') {
+        setError('Ödeme şu anda başlatılamıyor: satın alma belgeleri hazır değil. Lütfen bizimle iletişime geçin.');
+        setLegalAttempt((attempt) => attempt + 1);
+      } else if (err instanceof ApiError && err.errorCode === 'BUYER_PROFILE_INVALID') {
         setError('Ödeme için kişi bilgileriniz eksik ya da geçersiz. Ad soyad, T.C. kimlik no, cep telefonu, adres ve ili kontrol edin.');
       } else {
         setError(err instanceof ApiError ? err.message : 'Bir şeyler ters gitti, lütfen tekrar deneyin.');
@@ -108,6 +142,16 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
                   </button>
               )}
 
+              {legal.status === 'loading' && <p className="form-status" role="status">Satın alma belgeleri yükleniyor...</p>}
+              {legal.status === 'unavailable' && (
+                <p className="form-status error" role="alert">
+                  Ödeme şu anda başlatılamıyor: satın alma belgeleri hazır değil. Lütfen bizimle iletişime geçin.
+                </p>
+              )}
+              {legal.status === 'ready' && (
+                <PaidLegalFields documents={legal.documents} accepted={accepted} onChange={setAccepted} />
+              )}
+
               {selectedPlan ? (
                   <p className="form-status success">
                     Seçili plan: <strong>{selectedPlan.name}</strong> — {selectedPrice == null
@@ -118,7 +162,7 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
                   <p className="form-status">Devam etmek için yukarıdan bir plan seçin.</p>
               )}
 
-              <button type="submit" className="btn btn-primary btn-block" disabled={status === 'submitting' || !selectedPlanCode || selectedPrice == null}>
+              <button type="submit" className="btn btn-primary btn-block" disabled={status === 'submitting' || !selectedPlanCode || selectedPrice == null || !legalSelection}>
                 {status === 'submitting' ? 'Yönlendiriliyor...' : 'Ödemeye Geç'}
               </button>
 
