@@ -36,6 +36,24 @@ export interface SignupBuyer {
   zipCode?: string;
 }
 
+export type BillingPartyType = 'INDIVIDUAL' | 'SOLE_PROPRIETOR' | 'LIMITED' | 'JOINT_STOCK';
+
+/**
+ * VET-10: faturanın kesileceği taraf. Ödemeyi yapan kişiden (buyer) ayrıdır; ödeyenin kimlik numarası buraya
+ * kopyalanmaz. Vergi kimliği ve vergi dairesi şimdilik isteğe bağlıdır (muhasebe kararı bekleniyor).
+ */
+export interface SignupBilling {
+  partyType: BillingPartyType;
+  legalName: string;
+  taxId?: string;
+  taxOffice?: string;
+  addressLine: string;
+  district?: string;
+  city: string;
+  postalCode?: string;
+  invoiceEmail: string;
+}
+
 export interface SignupCheckoutPayload {
   clinicName: string;
   adminFullName: string;
@@ -48,6 +66,8 @@ export interface SignupCheckoutPayload {
   buyer: SignupBuyer;
   /** Onaylanan zorunlu belge sürümleri; eksik ya da eskiyse sunucu ödemeyi başlatmaz. */
   legal: PaidLegalSelection;
+  /** Zorunlu; eksik ya da geçersizse sunucu ödemeyi başlatmaz (BILLING_PROFILE_REQUIRED / BILLING_PROFILE_INVALID). */
+  billing: SignupBilling;
 }
 
 export const signupApi = {

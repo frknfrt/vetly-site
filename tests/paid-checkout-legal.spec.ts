@@ -31,6 +31,9 @@ async function openPaidForm(page: Page) {
   await form.locator('input[name="identityNumber"]').fill('19283746550');
   await form.locator('input[name="city"]').fill('İzmir');
   await form.locator('input[name="address"]').fill('Sentetik Mahalle Sokak No 1');
+  // VET-10: faturanın kesileceği taraf (ödeyenden ayrı).
+  await form.locator('select[name="billingPartyType"]').selectOption('LIMITED');
+  await form.locator('input[name="billingLegalName"]').fill('Sentetik Klinik Ltd.');
   return form;
 }
 
@@ -98,6 +101,45 @@ test.describe('paid checkout legal consent (browser)', () => {
     await pay.click();
     await expect.poll(() => fixture.requests('POST', checkoutPath).length).toBe(2);
     expect(fixture.requests('POST', checkoutPath)[1].body.legal).toEqual({ documents: [newSalesAgreement.id] });
+  });
+});
+
+test.describe('paid checkout billing party (VET-10)', () => {
+  test.beforeEach(() => fixture.reply(plansPath, { status: 200, body: [plan] }));
+
+  test('sends the billing party separately from the payer and never copies the payer identity number', async ({ page }) => {
+    fixture.reply(documentsPath, { status: 200, body: catalog(salesAgreement) });
+    fixture.reply(checkoutPath, { status: 200, body: { checkoutFormUrl: paidOrigin + '/odeme-sayfasi' } });
+    const form = await openPaidForm(page);
+    await form.locator('input[name="billingTaxId"]').fill('1234567890');
+    await form.getByLabel('Fatura adresi yukarıdaki adresle aynı').uncheck();
+    await form.locator('input[name="billingAddress"]').fill('Fatura Caddesi No 5');
+    await form.locator('input[name="billingCity"]').fill('Ankara');
+    await page.getByTestId('paid-legal-fields').getByRole('checkbox').check();
+    await form.getByRole('button', { name: 'Ödemeye Geç' }).click();
+
+    await expect.poll(() => fixture.requests('POST', checkoutPath).length).toBe(1);
+    const body = fixture.requests('POST', checkoutPath)[0].body;
+    expect(body.billing).toEqual({
+      partyType: 'LIMITED', legalName: 'Sentetik Klinik Ltd.', taxId: '1234567890', addressLine: 'Fatura Caddesi No 5',
+      city: 'Ankara', invoiceEmail: 'fixture@example.test',
+    });
+    expect(body.buyer.identityNumber).toBe('19283746550');
+    expect(JSON.stringify(body.billing)).not.toContain('19283746550');
+  });
+
+  test('an incomplete billing party gets an actionable message and payment is not retried', async ({ page }) => {
+    fixture.reply(documentsPath, { status: 200, body: catalog(salesAgreement) });
+    fixture.reply(checkoutPath, {
+      status: 422, body: { errorCode: 'BILLING_PROFILE_INVALID', message: 'Fatura bilgileri eksik ya da geçersiz: legalName, city' },
+    });
+    const form = await openPaidForm(page);
+    await page.getByTestId('paid-legal-fields').getByRole('checkbox').check();
+    await form.getByRole('button', { name: 'Ödemeye Geç' }).click();
+
+    await expect(form.getByText('Fatura bilgilerinde eksik ya da hatalı alanlar var: fatura unvanı / ad soyad, fatura ili.'))
+      .toBeVisible();
+    expect(fixture.requests('POST', checkoutPath)).toHaveLength(1);
   });
 });
 

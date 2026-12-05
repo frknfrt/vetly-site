@@ -3,7 +3,53 @@ import { ApiError } from '../api/client';
 import { LEGAL_DOCUMENTS_CHANGED, paidLegalApi } from '../api/paidLegalApi';
 import { toPaidLegalSelection, type PaidLegalDocuments } from '../lib/paidLegalDocuments';
 import { PaidLegalFields } from './PaidLegalFields';
-import { signupApi, type BillingPeriod, type SignupPlan } from '../api/signupApi';
+import { signupApi, type BillingPartyType, type BillingPeriod, type SignupBilling, type SignupPlan } from '../api/signupApi';
+
+const BILLING_FIELD_LABELS: Record<string, string> = {
+  partyType: 'fatura türü',
+  legalName: 'fatura unvanı / ad soyad',
+  taxId: 'vergi / T.C. kimlik no',
+  taxOffice: 'vergi dairesi',
+  addressLine: 'fatura adresi',
+  district: 'ilçe',
+  city: 'fatura ili',
+  postalCode: 'posta kodu',
+  country: 'ülke',
+  invoiceEmail: 'fatura e-postası',
+};
+
+/** VET-10: sunucunun fatura bilgisi hatasını yapılacak işi söyleyen mesaja çevirir (yalnız alan adları gelir). */
+function billingErrorMessage(errorCode: string, message: string): string | null {
+  if (errorCode === 'BILLING_PROFILE_REQUIRED') {
+    return 'Fatura bilgilerini doldurun: fatura türü, unvan / ad soyad, adres ve il.';
+  }
+  if (errorCode !== 'BILLING_PROFILE_INVALID') return null;
+  const labels = (message.split(':')[1] ?? '').split(',').map((f) => f.trim()).filter(Boolean)
+    .map((f) => BILLING_FIELD_LABELS[f] ?? f);
+  return labels.length > 0
+    ? `Fatura bilgilerinde eksik ya da hatalı alanlar var: ${labels.join(', ')}.`
+    : 'Fatura bilgileri eksik ya da hatalı; lütfen kontrol edin.';
+}
+
+function optional(formData: FormData, name: string): string | undefined {
+  const value = String(formData.get(name) || '').trim();
+  return value === '' ? undefined : value;
+}
+
+/** Fatura tarafı; "adres aynı" seçiliyse ödeme adresinden alınır. Ödeyenin kimlik numarası buraya KOPYALANMAZ. */
+function billingFrom(formData: FormData, sameAddress: boolean): SignupBilling {
+  return {
+    partyType: String(formData.get('billingPartyType') || '') as BillingPartyType,
+    legalName: String(formData.get('billingLegalName') || '').trim(),
+    taxId: optional(formData, 'billingTaxId'),
+    taxOffice: optional(formData, 'billingTaxOffice'),
+    addressLine: String(formData.get(sameAddress ? 'address' : 'billingAddress') || '').trim(),
+    district: sameAddress ? undefined : optional(formData, 'billingDistrict'),
+    city: String(formData.get(sameAddress ? 'city' : 'billingCity') || '').trim(),
+    postalCode: optional(formData, sameAddress ? 'zipCode' : 'billingZipCode'),
+    invoiceEmail: optional(formData, 'billingEmail') ?? String(formData.get('adminEmail') || '').trim(),
+  };
+}
 
 type FormStatus = 'idle' | 'submitting';
 type LegalState = { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; documents: PaidLegalDocuments };
@@ -26,6 +72,7 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
   const [legal, setLegal] = useState<LegalState>({ status: 'loading' });
   const [accepted, setAccepted] = useState<string[]>([]);
   const [legalAttempt, setLegalAttempt] = useState(0);
+  const [sameBillingAddress, setSameBillingAddress] = useState(true);
 
   // Zorunlu belgeler ve sürümleri sunucudan gelir. Alınamazsa ya da yanıt beklenmedikse ödeme başlatılamaz (kapalı başarısız).
   // Belgeler yenilendiğinde önceki onay geçersizdir: müşteri yeni sürümleri yeniden onaylamadan ödeme başlatılamaz.
@@ -83,6 +130,7 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
           zipCode: String(formData.get('zipCode') || '').trim() || undefined,
         },
         legal: legalSelection,
+        billing: billingFrom(formData, sameBillingAddress),
       });
       window.location.href = session.checkoutFormUrl;
     } catch (err) {
@@ -93,6 +141,8 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
       } else if (err instanceof ApiError && err.errorCode === 'PAID_CHECKOUT_LEGAL_UNAVAILABLE') {
         setError('Ödeme şu anda başlatılamıyor: satın alma belgeleri hazır değil. Lütfen bizimle iletişime geçin.');
         setLegalAttempt((attempt) => attempt + 1);
+      } else if (err instanceof ApiError && billingErrorMessage(err.errorCode, err.message)) {
+        setError(billingErrorMessage(err.errorCode, err.message));
       } else if (err instanceof ApiError && err.errorCode === 'BUYER_PROFILE_INVALID') {
         setError('Ödeme için kişi bilgileriniz eksik ya da geçersiz. Ad soyad, T.C. kimlik no, cep telefonu, adres ve ili kontrol edin.');
       } else {
@@ -132,6 +182,47 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
                 <input type="text" name="address" placeholder="Adres" autoComplete="street-address" minLength={10} required />
                 <input type="text" name="zipCode" placeholder="Posta kodu (opsiyonel)" inputMode="numeric" maxLength={5} autoComplete="postal-code" />
               </div>
+              <fieldset className="billing-fields" data-testid="billing-fields">
+                <legend>Fatura bilgileri</legend>
+                <p className="form-hint">Fatura bu bilgilerle kesilir; ödemeyi yapan kişiden farklı olabilir.</p>
+                <div className="form-row">
+                  <select name="billingPartyType" aria-label="Fatura türü" required defaultValue="">
+                    <option value="" disabled>Fatura türü</option>
+                    <option value="INDIVIDUAL">Bireysel</option>
+                    <option value="SOLE_PROPRIETOR">Şahıs şirketi</option>
+                    <option value="LIMITED">Limited şirket</option>
+                    <option value="JOINT_STOCK">Anonim şirket</option>
+                  </select>
+                  <input type="text" name="billingLegalName" placeholder="Fatura unvanı / ad soyad" maxLength={200} minLength={2} required />
+                </div>
+                <div className="form-row">
+                  <input
+                    type="text" name="billingTaxId" placeholder="Vergi / T.C. kimlik no (opsiyonel)"
+                    inputMode="numeric" pattern="[0-9]{10,11}" maxLength={11} autoComplete="off"
+                  />
+                  <input type="text" name="billingTaxOffice" placeholder="Vergi dairesi (opsiyonel)" maxLength={100} />
+                </div>
+                <div className="form-row">
+                  <input type="email" name="billingEmail" placeholder="Fatura e-postası (boşsa yukarıdaki e-posta)" maxLength={200} />
+                </div>
+                <label className="checkbox-line">
+                  <input type="checkbox" checked={sameBillingAddress} onChange={(e) => setSameBillingAddress(e.target.checked)} />
+                  Fatura adresi yukarıdaki adresle aynı
+                </label>
+                {!sameBillingAddress && (
+                  <>
+                    <div className="form-row">
+                      <input type="text" name="billingAddress" placeholder="Fatura adresi" minLength={5} maxLength={300} required />
+                      <input type="text" name="billingDistrict" placeholder="İlçe (opsiyonel)" maxLength={80} />
+                    </div>
+                    <div className="form-row">
+                      <input type="text" name="billingCity" placeholder="Fatura ili" maxLength={80} required />
+                      <input type="text" name="billingZipCode" placeholder="Posta kodu (opsiyonel)" inputMode="numeric" maxLength={5} />
+                    </div>
+                  </>
+                )}
+              </fieldset>
+
               {showCoupon ? (
                   <div className="form-row">
                     <input type="text" name="couponCode" placeholder="Kupon Kodu" autoFocus />
