@@ -34,7 +34,7 @@ export function Footer() {
                 soru sorun" formu DEGIL. Eskiden "Iletisim Formu" diye etiketliydi,
                 bu da soru sormak isteyen bir ziyaretciyi yaniltiyordu. Etiket,
                 linkin gercekte gotürdugu yeri yansitacak sekilde duzeltildi. */}
-            {TRIAL_SIGNUP_ENABLED && <Link to="/deneme">14 Gün Ücretsiz Deneme</Link>}
+            {TRIAL_SIGNUP_ENABLED && <a href="https://uygulama.vetly.com.tr/deneme">14 Gün Ücretsiz Deneme</a>}
             {SIGNUP_CHECKOUT_ENABLED && <a href="#iletisim">Kayıt / Üyelik Formu</a>}
           </div>
           <div className="footer-col">

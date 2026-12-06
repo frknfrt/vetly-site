@@ -493,7 +493,7 @@ test('the default release build keeps both trial and paid checkout closed', asyn
   await expect(page.getByRole('link', { name: /hemen satın al|ödeme yap/i })).toHaveCount(0);
   await expect(page.locator('form input[name="adminEmail"]')).toHaveCount(0);
   expect(fixture.requests('POST', '/api/v1/public/signup/checkout')).toHaveLength(0);
-  await expect(page.locator('a[href="/deneme"]')).toHaveCount(0);
+  await expect(page.locator('a[href="https://uygulama.vetly.com.tr/deneme"]')).toHaveCount(0);
   await expect(page.locator('header').getByRole('link', { name: 'Giriş Yap' })).toBeVisible();
   await expect(page.locator('#iletisim').getByRole('heading', { name: 'Vetly hakkında bilgi alın' })).toBeVisible();
   await expect(page.locator('#fiyatlandirma').getByRole('button', { name: 'İletişime geçin' })).toBeEnabled();
@@ -560,7 +560,7 @@ test('public routes preserve canonical URL, sitemap, robots and content-bearing 
       const html = await page.content();
       await staticPage.setContent(html);
       await expect(staticPage.locator('h1')).toHaveText(await heading.innerText());
-      await expect(staticPage.locator('a[href="/deneme"]')).toHaveCount(0);
+      await expect(staticPage.locator('a[href="https://uygulama.vetly.com.tr/deneme"]')).toHaveCount(0);
       if (path === '/deneme') await expect(staticPage.getByText(unavailable, { exact: false })).toBeVisible();
       await writeFile(info.outputPath(path === '/' ? 'index.html' : path.slice(1) + '.html'), html);
     }
@@ -578,7 +578,7 @@ test('public routes preserve canonical URL, sitemap, robots and content-bearing 
 test('the enabled build keeps desktop and mobile trial links, prerendered links and the sitemap entry', async ({ page, request, browser }, info) => {
   await page.goto(siteOrigin + '/');
   for (const section of ['header', '.hero', '#iletisim', 'footer']) {
-    await expect(page.locator(section).getByRole('link', { name: /14 Gün Ücretsiz/ })).toHaveAttribute('href', '/deneme');
+    await expect(page.locator(section).getByRole('link', { name: /14 Gün Ücretsiz/ })).toHaveAttribute('href', 'https://uygulama.vetly.com.tr/deneme');
   }
   await expect(page.locator('form input[name="adminEmail"]')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -589,8 +589,8 @@ test('the enabled build keeps desktop and mobile trial links, prerendered links 
     await staticContext.route('**/*', (route) => route.abort('blockedbyclient'));
     const staticPage = await staticContext.newPage();
     await staticPage.setContent(html);
-    await expect(staticPage.locator('header a[href="/deneme"]')).toHaveCount(1);
-    await expect(staticPage.locator('footer a[href="/deneme"]')).toHaveCount(1);
+    await expect(staticPage.locator('header a[href="https://uygulama.vetly.com.tr/deneme"]')).toHaveCount(1);
+    await expect(staticPage.locator('footer a[href="https://uygulama.vetly.com.tr/deneme"]')).toHaveCount(1);
   } finally {
     await staticContext.close();
   }

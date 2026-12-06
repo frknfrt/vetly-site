@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { TRIAL_SIGNUP_ENABLED } from '../config/trialSignup';
 
 /**
@@ -15,7 +14,7 @@ export function TrialCta() {
               <span className="eyebrow">Hemen Başlayın</span>
               <h2>Vetly'yi 14 gün ücretsiz deneyin</h2>
               <p className="cta-sub">Kredi kartı gerekmez. Telefonunuzu doğrulayıp başvurunuzu gönderin. Deneme, hesabınız onayla açıldığında başlar.</p>
-              <p><Link to="/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</Link></p>
+              <p><a href="https://uygulama.vetly.com.tr/deneme" className="btn btn-primary">14 Gün Ücretsiz Dene</a></p>
             </>
           ) : <h2>Vetly hakkında bilgi alın</h2>}
           <p className="cta-fineprint">
