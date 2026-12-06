@@ -352,6 +352,17 @@ a:focus-visible, button:focus-visible, .btn:focus-visible {
 .form-status { margin: 0; font-size: 13.5px; min-height: 18px; color: rgba(255,255,255,.6); }
 .form-status.success { color: #8fe3b8; font-weight: 600; }
 .form-status.error { color: #f0a3a3; font-weight: 600; }
+/* VET-10: fatura bilgileri (ödeyen kişiden ayrı) */
+.real-cta-form .billing-fields { margin: 6px 0 0; padding: 14px; border: 1px solid rgba(255,255,255,.12); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.real-cta-form .billing-fields legend { padding: 0 6px; font-size: 13.5px; font-weight: 700; color: rgba(255,255,255,.82); }
+.real-cta-form .form-hint { margin: 0; font-size: 12.5px; color: rgba(255,255,255,.55); }
+.real-cta-form select {
+  flex: 1 1 0; min-width: 0; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.09);
+  border-radius: var(--radius-md); color: #ffffff; font-family: var(--font-body); font-size: 15px; padding: 13px 14px; outline: none;
+}
+.real-cta-form select option { color: #1b1229; }
+.real-cta-form .checkbox-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: rgba(255,255,255,.75); }
+.real-cta-form .checkbox-line input { flex: 0 0 auto; width: 18px; height: 18px; padding: 0; accent-color: var(--color-brand-500); }
 @media (max-width: 560px) { .real-cta-form .form-row { flex-direction: column; } }
 
 /* neden vetly (comparison) */
