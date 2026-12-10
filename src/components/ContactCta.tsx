@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
-import { LEGAL_DOCUMENTS_CHANGED, paidLegalApi } from '../api/paidLegalApi';
-import { toPaidLegalSelection, type PaidLegalDocuments } from '../lib/paidLegalDocuments';
+import { toPaidLegalSelection } from '../lib/paidLegalDocuments';
+import type { PurchaseOffer } from '../lib/purchaseOffer';
 import { PaidLegalFields } from './PaidLegalFields';
+import { SignupOfferSummary } from './SignupOfferSummary';
 import { signupApi, type BillingPartyType, type BillingPeriod, type SignupBilling, type SignupPlan } from '../api/signupApi';
 
 const BILLING_FIELD_LABELS: Record<string, string> = {
@@ -51,8 +52,7 @@ function billingFrom(formData: FormData, sameAddress: boolean): SignupBilling {
   };
 }
 
-type FormStatus = 'idle' | 'submitting';
-type LegalState = { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; documents: PaidLegalDocuments };
+const expiredMessage = 'Teklifin süresi doldu. Devam etmek için yeni teklif alın.';
 
 interface ContactCtaProps {
   selectedPlan: SignupPlan | null;
@@ -66,30 +66,38 @@ interface ContactCtaProps {
 export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
   const selectedPlanCode = selectedPlan?.code ?? null;
   const selectedPrice = billingPeriod === 'ANNUAL' ? selectedPlan?.annualPrice : selectedPlan?.monthlyPrice;
-  const [status, setStatus] = useState<FormStatus>('idle');
+  const [submitting, setSubmitting] = useState(false);
+  const pending = useRef(false);
+  const revision = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [showCoupon, setShowCoupon] = useState(false);
-  const [legal, setLegal] = useState<LegalState>({ status: 'loading' });
+  const [quote, setQuote] = useState<{ offer: PurchaseOffer; checkoutSessionId: string } | null>(null);
   const [accepted, setAccepted] = useState<string[]>([]);
-  const [legalAttempt, setLegalAttempt] = useState(0);
   const [sameBillingAddress, setSameBillingAddress] = useState(true);
+  const offer = quote?.offer;
 
-  // Zorunlu belgeler ve sürümleri sunucudan gelir. Alınamazsa ya da yanıt beklenmedikse ödeme başlatılamaz (kapalı başarısız).
-  // Belgeler yenilendiğinde önceki onay geçersizdir: müşteri yeni sürümleri yeniden onaylamadan ödeme başlatılamaz.
-  useEffect(() => {
-    const controller = new AbortController();
-    setLegal({ status: 'loading' });
+  function resetOffer() {
+    revision.current += 1;
+    setQuote(null);
     setAccepted([]);
-    paidLegalApi.documents(controller.signal)
-      .then((documents) => setLegal({ status: 'ready', documents }))
-      .catch(() => { if (!controller.signal.aborted) setLegal({ status: 'unavailable' }); });
-    return () => controller.abort();
-  }, [legalAttempt]);
+  }
 
-  const legalSelection = toPaidLegalSelection(legal.status === 'ready' ? legal.documents : null, accepted);
+  useLayoutEffect(resetOffer, [selectedPlanCode, selectedPlan?.planVersionId, billingPeriod]);
+
+  useEffect(() => {
+    if (!offer) return;
+    const timer = window.setTimeout(() => {
+      resetOffer();
+      setError(expiredMessage);
+    }, Math.max(0, Date.parse(offer.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [offer]);
+
+  const legalSelection = toPaidLegalSelection(offer?.documents ?? null, accepted);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending.current) return;
     const formData = new FormData(event.currentTarget);
     const planCode = String(formData.get('planCode') || '');
 
@@ -103,17 +111,26 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
       return;
     }
 
-    if (!legalSelection) {
+    if (quote && Date.parse(quote.offer.expiresAt) <= Date.now()) {
+      resetOffer();
+      setError(expiredMessage);
+      return;
+    }
+    if (quote && !legalSelection) {
       setError('Devam etmek için satın alma belgelerini okuyup onaylayın.');
       return;
     }
 
-    setStatus('submitting');
+    pending.current = true;
+    setSubmitting(true);
     setError(null);
+    const submittedRevision = revision.current;
+    let redirecting = false;
 
     try {
-      const couponCode = String(formData.get('couponCode') || '');
-      const session = await signupApi.initiateCheckout({
+      const checkoutSessionId = quote?.checkoutSessionId ?? crypto.randomUUID();
+      // Buyer and invoice data live only in the form and request body.
+      const payload = {
         clinicName: String(formData.get('clinicName') || ''),
         adminFullName: String(formData.get('adminFullName') || ''),
         adminEmail: String(formData.get('adminEmail') || ''),
@@ -121,26 +138,49 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
         planCode,
         billingPeriod,
         planVersionId: selectedPlan?.planVersionId,
-        couponCode: couponCode === '' ? undefined : couponCode,
-        // Kimlik numarası yalnız bu istekte gider; durumda, depoda ya da günlükte tutulmaz.
+        couponCode: optional(formData, 'couponCode'),
+        checkoutSessionId,
         buyer: {
           identityNumber: String(formData.get('identityNumber') || '').trim(),
           address: String(formData.get('address') || '').trim(),
           city: String(formData.get('city') || '').trim(),
           zipCode: String(formData.get('zipCode') || '').trim() || undefined,
         },
-        legal: legalSelection,
         billing: billingFrom(formData, sameBillingAddress),
+      };
+
+      if (!quote || !legalSelection) {
+        const preview = await signupApi.previewOffer(payload);
+        if (revision.current !== submittedRevision) return;
+        if (Date.parse(preview.expiresAt) <= Date.now()) {
+          setError(expiredMessage);
+        } else if (preview.planCode !== planCode || preview.planVersionId !== selectedPlan?.planVersionId
+          || preview.billingPeriod !== billingPeriod) {
+          setError('Paket koşulları güncellendi. Sayfayı yenileyip paketi yeniden seçin.');
+        } else {
+          setQuote({ offer: preview, checkoutSessionId });
+        }
+        return;
+      }
+
+      const session = await signupApi.initiateCheckout({
+        ...payload,
+        legal: { ...legalSelection, offerReference: quote.offer.reference, offerSha256: quote.offer.sha256 },
       });
       window.location.href = session.checkoutFormUrl;
+      redirecting = true;
     } catch (err) {
-      if (err instanceof ApiError && err.errorCode === LEGAL_DOCUMENTS_CHANGED) {
-        // Ödeme tekrarlanmaz: belgeler yenilenir ve müşteri güncel sürümleri açıkça yeniden onaylar.
-        setError('Satın alma belgeleri güncellendi. Güncel belgeleri okuyup yeniden onaylamadan ödeme başlatılamaz.');
-        setLegalAttempt((attempt) => attempt + 1);
+      if (!quote && revision.current !== submittedRevision) return;
+      resetOffer();
+      if (err instanceof ApiError && err.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
+        setError('Satın alma belgeleri güncellendi. Yeni teklif alıp güncel belgeleri onaylayın.');
+      } else if (err instanceof ApiError && err.errorCode === 'PLAN_OFFER_CHANGED') {
+        setError(quote ? 'Teklif koşulları değişti. Yeni teklif alın.'
+          : 'Paket koşulları güncellendi. Sayfayı yenileyip paketi yeniden seçin.');
+      } else if (err instanceof ApiError && err.errorCode === 'PURCHASE_OFFER_ALREADY_ACCEPTED') {
+        setError('Bu teklif için ödeme isteği zaten kaydedildi. Mevcut ödeme işleminizi kontrol edin.');
       } else if (err instanceof ApiError && err.errorCode === 'PAID_CHECKOUT_LEGAL_UNAVAILABLE') {
         setError('Ödeme şu anda başlatılamıyor: satın alma belgeleri hazır değil. Lütfen bizimle iletişime geçin.');
-        setLegalAttempt((attempt) => attempt + 1);
       } else if (err instanceof ApiError && billingErrorMessage(err.errorCode, err.message)) {
         setError(billingErrorMessage(err.errorCode, err.message));
       } else if (err instanceof ApiError && err.errorCode === 'BUYER_PROFILE_INVALID') {
@@ -148,7 +188,11 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
       } else {
         setError(err instanceof ApiError ? err.message : 'Bir şeyler ters gitti, lütfen tekrar deneyin.');
       }
-      setStatus('idle');
+    } finally {
+      if (!redirecting) {
+        pending.current = false;
+        setSubmitting(false);
+      }
     }
   }
 
@@ -160,7 +204,12 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
             <h2>Kliniğinizi bugün Vetly'ye taşıyın</h2>
             <p className="cta-sub">Formu doldurun, ödemenizi yapın, hesabınız hemen oluşsun.</p>
 
-            <form className="real-cta-form" onSubmit={handleSubmit}>
+            <form className="real-cta-form" onSubmit={handleSubmit} onChange={(event) => {
+              if ((event.target instanceof HTMLInputElement && event.target.name) || event.target instanceof HTMLSelectElement) {
+                resetOffer();
+                setError(null);
+              }
+            }}>
               <input type="hidden" name="planCode" value={selectedPlanCode ?? ''} />
 
               <div className="form-row">
@@ -206,7 +255,8 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
                   <input type="email" name="billingEmail" placeholder="Fatura e-postası (boşsa yukarıdaki e-posta)" maxLength={200} />
                 </div>
                 <label className="checkbox-line">
-                  <input type="checkbox" checked={sameBillingAddress} onChange={(e) => setSameBillingAddress(e.target.checked)} />
+                  <input type="checkbox" name="sameBillingAddress" checked={sameBillingAddress}
+                    onChange={(e) => setSameBillingAddress(e.target.checked)} />
                   Fatura adresi yukarıdaki adresle aynı
                 </label>
                 {!sameBillingAddress && (
@@ -233,17 +283,12 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
                   </button>
               )}
 
-              {legal.status === 'loading' && <p className="form-status" role="status">Satın alma belgeleri yükleniyor...</p>}
-              {legal.status === 'unavailable' && (
-                <p className="form-status error" role="alert">
-                  Ödeme şu anda başlatılamıyor: satın alma belgeleri hazır değil. Lütfen bizimle iletişime geçin.
-                </p>
-              )}
-              {legal.status === 'ready' && (
-                <PaidLegalFields documents={legal.documents} accepted={accepted} onChange={setAccepted} />
-              )}
-
-              {selectedPlan ? (
+              {offer ? (
+                <>
+                  <SignupOfferSummary offer={offer} />
+                  <PaidLegalFields documents={offer.documents} accepted={accepted} onChange={setAccepted} />
+                </>
+              ) : selectedPlan ? (
                   <p className="form-status success">
                     Seçili plan: <strong>{selectedPlan.name}</strong> — {selectedPrice == null
                       ? 'Bu paket için yıllık ödeme sunulmuyor. Aylık ödeme veya başka bir paket seçin.'
@@ -253,11 +298,12 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
                   <p className="form-status">Devam etmek için yukarıdan bir plan seçin.</p>
               )}
 
-              <button type="submit" className="btn btn-primary btn-block" disabled={status === 'submitting' || !selectedPlanCode || selectedPrice == null || !legalSelection}>
-                {status === 'submitting' ? 'Yönlendiriliyor...' : 'Ödemeye Geç'}
+              <button type="submit" className="btn btn-primary btn-block"
+                disabled={submitting || !selectedPlanCode || selectedPrice == null || (offer !== undefined && !legalSelection)}>
+                {submitting ? (offer ? 'Yönlendiriliyor...' : 'Teklif hazırlanıyor...') : (offer ? 'Ödemeye Geç' : 'Teklifi Gör')}
               </button>
 
-              {error && <p className="form-status error">{error}</p>}
+              {error && <p className="form-status error" role="alert">{error}</p>}
             </form>
 
             <p className="cta-fineprint">Ya da bizi arayın: +90 553 165 61 32</p>
