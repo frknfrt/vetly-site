@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import type { PaidLegalSelection } from '../lib/paidLegalDocuments';
+import { parsePurchaseOffer } from '../lib/purchaseOffer';
 
 export type BillingPeriod = 'MONTHLY' | 'ANNUAL';
 
@@ -54,7 +55,7 @@ export interface SignupBilling {
   invoiceEmail: string;
 }
 
-export interface SignupCheckoutPayload {
+export interface SignupOfferPayload {
   clinicName: string;
   adminFullName: string;
   adminEmail: string;
@@ -64,14 +65,19 @@ export interface SignupCheckoutPayload {
   planVersionId?: string;
   couponCode?: string;
   buyer: SignupBuyer;
-  /** Onaylanan zorunlu belge sürümleri; eksik ya da eskiyse sunucu ödemeyi başlatmaz. */
-  legal: PaidLegalSelection;
+  checkoutSessionId: string;
   /** Zorunlu; eksik ya da geçersizse sunucu ödemeyi başlatmaz (BILLING_PROFILE_REQUIRED / BILLING_PROFILE_INVALID). */
   billing: SignupBilling;
 }
 
+export interface SignupCheckoutPayload extends SignupOfferPayload {
+  legal: PaidLegalSelection & { offerReference: string; offerSha256: string };
+}
+
 export const signupApi = {
   getPlans: () => apiClient.get<SignupPlan[]>('/api/v1/public/signup/plans'),
+  previewOffer: async (payload: SignupOfferPayload) =>
+    parsePurchaseOffer(await apiClient.post<unknown>('/api/v1/public/signup/offer', payload)),
   initiateCheckout: (payload: SignupCheckoutPayload) =>
     apiClient.post<CheckoutSession>('/api/v1/public/signup/checkout', payload),
 };

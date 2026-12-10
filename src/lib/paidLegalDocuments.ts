@@ -19,6 +19,7 @@ export interface PaidLegalDocument {
 export interface PaidLegalRequirement {
   document: PaidLegalDocument;
   action: 'CONTRACT_ACCEPTANCE' | 'NOTICE_PRESENTATION';
+  renderedContent?: string | null;
 }
 
 export interface PaidLegalDocuments {
@@ -44,10 +45,10 @@ export const paidDocumentTitles: Record<PaidDocumentType, string> = {
   DIGITAL_SERVICE_DELIVERY_TERMS: 'Dijital Hizmet Teslim Koşulları',
 };
 
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const maxDocuments = 12;
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -62,6 +63,7 @@ function isPublishedDocument(value: unknown): value is PaidLegalDocument {
 
 function isRequirement(value: unknown): value is PaidLegalRequirement {
   return isObject(value) && isPublishedDocument(value.document)
+    && (value.renderedContent == null || (typeof value.renderedContent === 'string' && value.renderedContent.trim().length > 0))
     && (value.action === 'CONTRACT_ACCEPTANCE' || value.action === 'NOTICE_PRESENTATION');
 }
 

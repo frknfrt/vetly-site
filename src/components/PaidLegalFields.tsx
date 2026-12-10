@@ -11,14 +11,14 @@ export function PaidLegalFields({ documents, accepted, onChange }: Props) {
   return (
     <fieldset className="trial-legal-fields" data-testid="paid-legal-fields">
       <legend>Satın alma belgeleri</legend>
-      {documents.required.map(({ document, action }) => {
+      {documents.required.map(({ document, action, renderedContent }) => {
         const title = paidDocumentTitles[document.type];
         return (
           <div className="trial-legal-item" key={document.id}>
             <details className="trial-legal-document">
               <summary>{title}</summary>
               <p className="trial-document-version">Sürüm {document.version} · Türkçe ({document.language})</p>
-              <div className="trial-document-text" lang={document.language}>{document.content}</div>
+              <div className="trial-document-text" lang={document.language}>{renderedContent ?? document.content}</div>
             </details>
             <label className="trial-consent">
               <input type="checkbox" required checked={accepted.includes(document.id)}
