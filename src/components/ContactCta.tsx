@@ -59,6 +59,17 @@ interface ContactCtaProps {
   billingPeriod: BillingPeriod;
 }
 
+const DEFINITIVE_CHECKOUT_CODES = [
+  'LEGAL_DOCUMENTS_CHANGED', 'PLAN_OFFER_CHANGED', 'PURCHASE_OFFER_ALREADY_ACCEPTED', 'PAID_CHECKOUT_LEGAL_UNAVAILABLE',
+];
+
+/** Ödeme isteğinin sunucuda işlenip işlenmediği bilinmiyor mu? Kesin red (4xx) ve bilinen çakışmalar belirsiz sayılmaz. */
+function isUncertainCheckoutFailure(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  if (DEFINITIVE_CHECKOUT_CODES.includes(err.errorCode)) return false;
+  return err.status >= 500 || err.status === 408 || err.status === 409;
+}
+
 // REVIZE (2026-11-01, canli QA bulgusu): daha once sadece plan KODU
 // geliyordu -- "Hemen Basla"ya basinca odeme butonu sessizce aktif
 // oluyordu ama formda hangi plani secip odeyecegini gosteren hicbir sey
@@ -167,10 +178,18 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
         ...payload,
         legal: { ...legalSelection, offerReference: quote.offer.reference, offerSha256: quote.offer.sha256 },
       });
+      // Yanıtta ödeme adresi yoksa sonuç belirsizdir; sayfayı "undefined"a yönlendirme, aynı oturumla tekrar dene.
+      if (typeof session?.checkoutFormUrl !== 'string' || !session.checkoutFormUrl) throw new Error('missing checkoutFormUrl');
       window.location.href = session.checkoutFormUrl;
       redirecting = true;
     } catch (err) {
       if (!quote && revision.current !== submittedRevision) return;
+      // Ödeme isteği gittiyse ama sonucu bilinmiyorsa (zaman aşımı, ağ kopması, 5xx, bilinmeyen 409) teklif ve
+      // checkoutSessionId korunur: aynı oturumla tekrar deneme sunucuda mevcut ödemeyi döndürür, yeni tahsilat açmaz.
+      if (quote && legalSelection && isUncertainCheckoutFailure(err)) {
+        setError('Ödeme sonucu doğrulanamadı. Aynı teklifle "Ödemeye Geç" düğmesine tekrar basabilirsiniz; yeni bir ödeme başlatılmaz.');
+        return;
+      }
       resetOffer();
       if (err instanceof ApiError && err.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
         setError('Satın alma belgeleri güncellendi. Yeni teklif alıp güncel belgeleri onaylayın.');
