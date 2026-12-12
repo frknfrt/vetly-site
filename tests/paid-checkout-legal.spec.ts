@@ -197,6 +197,81 @@ test.describe('paid checkout legal consent (browser)', () => {
   }
 });
 
+test.describe('uncertain checkout result keeps the same payment session (VET-78)', () => {
+  test.beforeEach(() => fixture.reply(plansPath, { status: 200, body: [plan] }));
+
+  const uncertain = [
+    ['5xx', { status: 503, body: { errorCode: 'PAYMENT_UNAVAILABLE', message: 'gecici hata' } }],
+    ['unknown 409', { status: 409, body: { errorCode: 'CHECKOUT_IN_PROGRESS', message: 'devam ediyor' } }],
+    ['response without payment address', { status: 200, body: {} }],
+  ] as const;
+
+  for (const [name, firstReply] of uncertain) {
+    test(`${name}: retry reuses offer, acceptance and checkoutSessionId, then redirects`, async ({ page }) => {
+      fixture.reply(offerPath, { status: 200, body: quote() });
+      fixture.reply(checkoutPath, firstReply,
+        { status: 200, body: { checkoutFormUrl: paidOrigin + '/odeme-sayfasi' } });
+      const form = await openPaidForm(page);
+      await requestOffer(form);
+      await page.getByTestId('paid-legal-fields').getByRole('checkbox').check();
+      const pay = form.getByRole('button', { name: 'Ödemeye Geç' });
+      await pay.click();
+
+      await expect(form.getByRole('alert')).toContainText('Ödeme sonucu doğrulanamadı');
+      await expect(page.getByTestId('paid-legal-fields').getByRole('checkbox')).toBeChecked();
+      await expect(pay).toBeEnabled();
+      await pay.click();
+      await expect.poll(() => fixture.requests('POST', checkoutPath).length).toBe(2);
+
+      const [first, second] = fixture.requests('POST', checkoutPath);
+      expect(second.body.checkoutSessionId).toBe(first.body.checkoutSessionId);
+      expect(second.body.legal).toEqual(first.body.legal);
+      expect(fixture.requests('POST', offerPath)).toHaveLength(1);
+      await expect(page).toHaveURL(paidOrigin + '/odeme-sayfasi');
+    });
+  }
+  test('offer expiry after an uncertain result resumes the SAME request, without a new offer or acceptance', async ({ page }) => {
+    await page.clock.install();
+    fixture.reply(offerPath, { status: 200, body: quote() });
+    fixture.reply(checkoutPath, { status: 503, body: { errorCode: 'PAYMENT_UNAVAILABLE', message: 'gecici hata' } },
+      { status: 200, body: { checkoutFormUrl: paidOrigin + '/odeme-sayfasi' } });
+    const form = await openPaidForm(page);
+    await requestOffer(form);
+    await page.getByTestId('paid-legal-fields').getByRole('checkbox').check();
+    await form.getByRole('button', { name: 'Ödemeye Geç' }).click();
+    await expect(form.getByRole('alert')).toContainText('Ödeme sonucu doğrulanamadı');
+
+    await page.clock.fastForward(15 * 60_000 + 1);
+    await expect(form.getByRole('alert')).toContainText('Teklifin süresi doldu');
+    await expect(page.getByTestId('paid-legal-fields')).toHaveCount(0);
+    expect(fixture.requests('POST', checkoutPath)).toHaveLength(1);
+    await form.getByRole('button', { name: 'Önceki ödemeyi kontrol et' }).click();
+
+    await expect.poll(() => fixture.requests('POST', checkoutPath).length).toBe(2);
+    const [first, second] = fixture.requests('POST', checkoutPath);
+    expect(second.body).toEqual(first.body);
+    expect(fixture.requests('POST', offerPath)).toHaveLength(1);
+    await expect(page).toHaveURL(paidOrigin + '/odeme-sayfasi');
+  });
+
+  test('a definitive rejection of the resumed request removes the resume option', async ({ page }) => {
+    await page.clock.install();
+    fixture.reply(offerPath, { status: 200, body: quote() });
+    fixture.reply(checkoutPath, { status: 503, body: { errorCode: 'PAYMENT_UNAVAILABLE', message: 'gecici hata' } },
+      { status: 409, body: { errorCode: 'PLAN_OFFER_CHANGED', message: 'degisti' } });
+    const form = await openPaidForm(page);
+    await requestOffer(form);
+    await page.getByTestId('paid-legal-fields').getByRole('checkbox').check();
+    await form.getByRole('button', { name: 'Ödemeye Geç' }).click();
+    await expect(form.getByRole('alert')).toContainText('Ödeme sonucu doğrulanamadı');
+    await page.clock.fastForward(15 * 60_000 + 1);
+    await form.getByRole('button', { name: 'Önceki ödemeyi kontrol et' }).click();
+    await expect.poll(() => fixture.requests('POST', checkoutPath).length).toBe(2);
+    await expect(form.getByRole('button', { name: 'Önceki ödemeyi kontrol et' })).toHaveCount(0);
+    expect(fixture.requests('POST', offerPath)).toHaveLength(1);
+  });
+});
+
 test.describe('paid checkout billing party (VET-10)', () => {
   test.beforeEach(() => fixture.reply(plansPath, { status: 200, body: [plan] }));
 
