@@ -4,7 +4,7 @@ import { toPaidLegalSelection } from '../lib/paidLegalDocuments';
 import type { PurchaseOffer } from '../lib/purchaseOffer';
 import { PaidLegalFields } from './PaidLegalFields';
 import { SignupOfferSummary } from './SignupOfferSummary';
-import { signupApi, type BillingPartyType, type BillingPeriod, type SignupBilling, type SignupPlan } from '../api/signupApi';
+import { signupApi, type BillingPartyType, type BillingPeriod, type SignupBilling, type SignupCheckoutPayload, type SignupPlan } from '../api/signupApi';
 
 const BILLING_FIELD_LABELS: Record<string, string> = {
   partyType: 'fatura türü',
@@ -84,6 +84,9 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
   const [showCoupon, setShowCoupon] = useState(false);
   const [quote, setQuote] = useState<{ offer: PurchaseOffer; checkoutSessionId: string } | null>(null);
   const [accepted, setAccepted] = useState<string[]>([]);
+  // VET-78: sonucu belirsiz kalan ödeme isteğinin birebir kendisi (yalnız bellekte). Teklif süresi dolsa bile aynı
+  // istek aynen gönderilirse sunucu mevcut ödeme sayfasını döndürür; yeni teklif/onay/tahsilat oluşturulmaz.
+  const [resume, setResume] = useState<SignupCheckoutPayload | null>(null);
   const [sameBillingAddress, setSameBillingAddress] = useState(true);
   const offer = quote?.offer;
 
@@ -137,6 +140,7 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
     setError(null);
     const submittedRevision = revision.current;
     let redirecting = false;
+    let sentRequest: SignupCheckoutPayload | null = null;
 
     try {
       const checkoutSessionId = quote?.checkoutSessionId ?? crypto.randomUUID();
@@ -174,10 +178,12 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
         return;
       }
 
-      const session = await signupApi.initiateCheckout({
+      const request: SignupCheckoutPayload = {
         ...payload,
         legal: { ...legalSelection, offerReference: quote.offer.reference, offerSha256: quote.offer.sha256 },
-      });
+      };
+      sentRequest = request;
+      const session = await signupApi.initiateCheckout(request);
       // Yanıtta ödeme adresi yoksa sonuç belirsizdir; sayfayı "undefined"a yönlendirme, aynı oturumla tekrar dene.
       if (typeof session?.checkoutFormUrl !== 'string' || !session.checkoutFormUrl) throw new Error('missing checkoutFormUrl');
       window.location.href = session.checkoutFormUrl;
@@ -187,10 +193,12 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
       // Ödeme isteği gittiyse ama sonucu bilinmiyorsa (zaman aşımı, ağ kopması, 5xx, bilinmeyen 409) teklif ve
       // checkoutSessionId korunur: aynı oturumla tekrar deneme sunucuda mevcut ödemeyi döndürür, yeni tahsilat açmaz.
       if (quote && legalSelection && isUncertainCheckoutFailure(err)) {
+        setResume(sentRequest);
         setError('Ödeme sonucu doğrulanamadı. Aynı teklifle "Ödemeye Geç" düğmesine tekrar basabilirsiniz; yeni bir ödeme başlatılmaz.');
         return;
       }
       resetOffer();
+      setResume(null);
       if (err instanceof ApiError && err.errorCode === 'LEGAL_DOCUMENTS_CHANGED') {
         setError('Satın alma belgeleri güncellendi. Yeni teklif alıp güncel belgeleri onaylayın.');
       } else if (err instanceof ApiError && err.errorCode === 'PLAN_OFFER_CHANGED') {
@@ -205,6 +213,33 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
       } else if (err instanceof ApiError && err.errorCode === 'BUYER_PROFILE_INVALID') {
         setError('Ödeme için kişi bilgileriniz eksik ya da geçersiz. Ad soyad, T.C. kimlik no, cep telefonu, adres ve ili kontrol edin.');
       } else {
+        setError(err instanceof ApiError ? err.message : 'Bir şeyler ters gitti, lütfen tekrar deneyin.');
+      }
+    } finally {
+      if (!redirecting) {
+        pending.current = false;
+        setSubmitting(false);
+      }
+    }
+  }
+
+  /** Belirsiz kalan ödeme isteğini AYNEN yeniden gönderir: yeni teklif, yeni onay ya da yeni oturum üretmez. */
+  async function handleResume() {
+    if (!resume || pending.current) return;
+    pending.current = true;
+    setSubmitting(true);
+    setError(null);
+    let redirecting = false;
+    try {
+      const session = await signupApi.initiateCheckout(resume);
+      if (typeof session?.checkoutFormUrl !== 'string' || !session.checkoutFormUrl) throw new Error('missing checkoutFormUrl');
+      window.location.href = session.checkoutFormUrl;
+      redirecting = true;
+    } catch (err) {
+      if (isUncertainCheckoutFailure(err)) {
+        setError('Önceki ödeme isteğinin sonucu doğrulanamadı. Biraz sonra "Önceki ödemeyi kontrol et" düğmesini tekrar deneyebilirsiniz.');
+      } else {
+        setResume(null);
         setError(err instanceof ApiError ? err.message : 'Bir şeyler ters gitti, lütfen tekrar deneyin.');
       }
     } finally {
@@ -323,6 +358,11 @@ export function ContactCta({ selectedPlan, billingPeriod }: ContactCtaProps) {
               </button>
 
               {error && <p className="form-status error" role="alert">{error}</p>}
+              {resume && !offer && (
+                <button type="button" className="btn btn-block" disabled={submitting} onClick={handleResume}>
+                  Önceki ödemeyi kontrol et
+                </button>
+              )}
             </form>
 
             <p className="cta-fineprint">Ya da bizi arayın: +90 553 165 61 32</p>
